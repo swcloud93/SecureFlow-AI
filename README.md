@@ -1,2 +1,455 @@
-# SecurFlow-AI
-SecureFlow AI is a security-first, multi-tenant FinTech platform designed to detect invoice fraud, identify suspicious payment requests and protect sensitive financial data. The project integrates AWS Bedrock, secure cloud architecture, DevSecOps automation, role-based access control and continuous security monitoring.
+# SecureFlow AI
+
+**Security-first invoice management, fraud-risk detection and AI-assisted financial workflows**
+
+> **Project status:** Requirements and governance in progress. Architecture and detailed designs below are proposed, not deployed or verified. This repository contains the planning baseline for the core SecureFlow AI platform; approval of this documentation does not constitute approval to implement features, spend money or deploy.
+
+## Contents
+
+- [Company and product vision](#company-and-product-vision)
+- [Product scope and user roles](#product-scope-and-user-roles)
+- [Company roles and accountability](#company-roles-and-accountability)
+- [High-level design (HLD)](#high-level-design-hld)
+- [Detailed-level designs (DLDs)](#detailed-level-designs-dlds)
+- [Requirements register](#requirements-register)
+- [Jira delivery plan](#jira-delivery-plan)
+- [Security, testing and quality gates](#security-testing-and-quality-gates)
+- [Development roadmap](#development-roadmap)
+- [Decisions, risks and next actions](#decisions-risks-and-next-actions)
+- [Working with OpenAI Codex](#working-with-openai-codex)
+
+## Company and product vision
+
+SecureFlow AI is a London, UK, FinTech and Cybersecurity initiative helping freelancers, accountants and small businesses securely manage invoices, identify fraudulent payment requests and protect financial information.
+
+The application is intended to let organisations upload and manage invoices, flag duplicates and suspicious supplier bank-detail changes, and review and approve payment requests. A separate staff administration portal supports platform operations. An AWS Bedrock assistant is intended to explain flagged invoices, identify potential fraud risks and recommend next steps. The final payment decision must remain with an authorised human; the MVP will simulate approvals, not execute real payments.
+
+**Primary security risk:** cross-tenant data exposure through APIs, access controls, document storage, retrieval or AI interactions. Tenant isolation is a release-blocking requirement.
+
+| Workstream | Scope | Position |
+|---|---|---|
+| Project 1 — SecureFlow AI | Core multi-tenant invoice and fraud-risk platform | Requirements and governance; proposed HLD/DLD |
+| Project 2 — SecureFlow AI (second workstream) | Separate initiative; specification not verified in available materials | Unknown; preserve separate backlog and milestones until its source documents are available |
+
+This README describes Project 1. It does not merge the two projects or infer the second project's purpose.
+
+## Product scope and user roles
+
+### Proposed MVP
+
+| Capability | Expected outcome |
+|---|---|
+| Public website and login | Public company page plus secure registration, authentication and recovery |
+| Customer workspace | Two synthetic customer organisations with isolated users, invoices and documents |
+| Invoice management | Upload documents and maintain invoice, supplier and approval records |
+| Fraud signals | Deterministic duplicate detection and changed supplier bank-detail flags, with reasons |
+| Approval workflow | Authorised human review, rejection or simulated approval; no real payment execution |
+| Staff administration | Separate staff portal with platform-level controls and least-privilege access |
+| AI assistant | Read-only, tenant-scoped explanations of flagged invoices using managed AWS Bedrock integration |
+| Public API | Documented, versioned, internet-accessible REST API; tenant-scoped authentication and authorisation |
+| Security telemetry | Structured JSON events for login success/failure, access denied, workflow decisions and security alerts |
+
+These domain features refine the existing generic workflow baseline (especially FR-004, FR-006, FR-019–022); confirm their scope and acceptance criteria under KAN-79/80. Generic vulnerability reporting, security reports and incident reporting may be operational rather than customer-facing features; no automatic MVP expansion.
+
+### Product access roles (proposed)
+
+| User role | Permitted responsibilities | Restrictions |
+|---|---|---|
+| Platform administrator | Platform settings, organisation lifecycle and operational metadata in separate staff portal | No routine access to customer invoice contents; exceptional access requires separate approval and audit |
+| Organisation administrator | Manage membership and organisation settings within own tenant | Cannot access other tenants or self-grant platform authority |
+| Finance member | Upload invoices, review own tenant's records and fraud flags, submit for approval, use AI assistant | Cannot approve own requests or elevate privileges |
+| Approver | Review and approve/reject eligible invoices within own tenant | No self-approval; no unreviewed AI-authorised changes |
+
+Role separation and combinations require formal approval. Every protected operation enforces permission and tenant membership server-side; UI visibility does not grant access.
+
+## Company roles and accountability
+
+Logical roles, not separate employees or automatically running agents. Jira uses `role-*` labels; actual assignee accounts are unchanged. Security is shared across all roles.
+
+| Role | Jira label | Responsibilities | Engineering / governance tickets |
+|---|---|---|---|
+| Founder / CEO | role-founder | Business scope, budget, material risk and final human approval | KAN-79, KAN-80 |
+| CTO | role-cto | Technical strategy, standards, architecture decisions, Codex boundaries and release readiness; AI recommends, human approves | KAN-81, KAN-82, KAN-88, KAN-101 |
+| Product Manager | role-product-manager | Requirements register, roadmap, prioritisation, acceptance criteria and RACI | KAN-4, KAN-13, KAN-83 |
+| Solutions Architect | role-solutions-architect | Architecture, data flows, trust boundaries, system threat model and capacity design | KAN-6, KAN-14, KAN-15, KAN-99 |
+| Software Engineer | role-software-engineer | Secure frontend/backend, identity, API, data model, tests and remediation | KAN-5, KAN-7, KAN-8, KAN-16–18, KAN-20–23 |
+| AI Engineer | role-ai-engineer | Model integration, retrieval, evaluations, latency and cost | KAN-9, KAN-24, KAN-94 |
+| DevSecOps Engineer | role-devsecops | Secure CI/CD, repository controls, scanning, supply chain, evidence and release gates | KAN-11, KAN-28, KAN-29, KAN-90–92 |
+| AI Security Engineer | role-ai-security | AI threats, adversarial evaluation, prompt injection, leakage and agent permissions | KAN-25, KAN-89, KAN-93 |
+| Cloud Security Engineer | role-cloud-security | IAM, network, IaC, encryption, backup and infrastructure cost controls | KAN-10, KAN-26, KAN-27, KAN-98 |
+| QA Engineer | role-qa | Acceptance criteria, independent-as-practical verification, regression and security evidence | KAN-19, KAN-31, KAN-95 |
+| SecOps Engineer | role-secops | Monitoring design, alerts, vulnerability management, incident response and feedback | KAN-12, KAN-30, KAN-96, KAN-97 |
+| GRC Lead | role-grc | Policies, privacy, governance, risk register, third-party review and evidence | KAN-84–87, KAN-100 |
+
+### Accountability
+One primary responsible role per ticket; identify accountable human and reviewers before implementation. Product Manager owns product requirements, CTO coordinates technical standards, Founder retains human authority for scope, material risk, spending, privileges and releases. QA and relevant security specialists verify evidence separately from implementation as far as practical. Formal RACI is pending KAN-83; these are not independent approval accounts.
+
+### Lifecycle
+Planning: Founder, Product, GRC, security specialists. Design: CTO, Architect, Cloud and AI Security. Build: Software, AI, DevSecOps. Verify: QA and security specialists. Deploy: DevSecOps and Cloud, authorised human approval. Operate and monitor: SecOps with engineering remediation. Feed findings into Jira continuously.
+
+These are engineering and governance responsibilities, not application user roles. They are logical role labels, not extra employees, autonomous agents or verified Jira assignees.
+
+## High-level design (HLD)
+
+**Design status:** proposed architecture for review in KAN-14/15, after scope and requirement decisions. Build a modular application locally first; deploy only after the relevant approval, cost and security gates. Use draw.io to formalise the approved system diagram and trust boundaries.
+
+```mermaid
+flowchart TD
+    A["Customer organisation A"] --> SITE["Public website / customer workspace"]
+    B["Customer organisation B"] --> SITE
+    STAFF["Authorised staff"] --> ADMIN["Separate admin portal"]
+    PARTNER["Authorised API client"] --> API["Versioned REST API"]
+    SITE --> API
+    ADMIN --> API
+    API --> AUTH["Identity verification, RBAC and tenant context"]
+    AUTH --> APP["Application service: invoices, suppliers, flags, approvals"]
+    APP --> DB[("PostgreSQL: structured records")]
+    APP --> STORE[("Private S3-compatible document storage")]
+    APP --> AI["Tenant-scoped retrieval and AI gateway"]
+    AI --> DB
+    AI --> STORE
+    AI --> MODEL["AWS Bedrock: read-only risk explanation"]
+    AUTH --> AUDIT["Redacted audit events"]
+    APP --> AUDIT
+    AI --> AUDIT
+    AUDIT --> MON["Centralised logging and monitoring"]
+```
+
+Trust boundaries: public internet to authenticated API; identity and tenant-policy enforcement to application services; tenant partitions in data and retrieval; application-to-cloud storage and managed model; operational access to monitoring. Tenant IDs must derive from verified identity and membership, never from an untrusted request alone.
+
+### Proposed technology choices
+
+| Layer | Candidate | Rationale / constraint |
+|---|---|---|
+| Frontend | React / TypeScript | Public site, customer workspace and separately routed staff portal |
+| Backend | Python / FastAPI | Modular REST service with validation, authorisation and typed contracts |
+| Identity | Amazon Cognito or approved established authentication library | Validate identity design and MFA requirements; no custom cryptographic protocols |
+| Structured data | PostgreSQL; managed RDS candidate | Relational integrity, tenant-aware queries and defence-in-depth row policies |
+| Unstructured data | Private S3; local compatible storage for development | Scoped object access, metadata validation and lifecycle policies |
+| AI | AWS Bedrock | Original product intent; model, region, provider assessment and cost approval outstanding |
+| Local development | Docker Compose | Reproducible synthetic-data environment before cloud deployment |
+| Infrastructure | Terraform | Versioned IaC, least privilege, isolated environments and cost controls |
+| Delivery | GitHub Actions; CodeQL, Trivy, Gitleaks and dependency checks | Proposed shift-left CI/CD checks with evidence and release gates |
+| Operations | CloudWatch; GuardDuty / Security Hub candidates | Proposed audit, monitoring and cloud security visibility |
+
+Stack choices are candidates, not evidence of existing resources. Provider selection and architecture decisions remain subject to KAN-79/80, KAN-82 and KAN-100. No paid infrastructure before founder approval.
+
+## Detailed-level designs (DLDs)
+
+Each DLD is a proposed component contract, not an implementation claim. Refine it into acceptance criteria, data flows, error handling and tests before development.
+
+| Design ID | Component / Jira trace | Proposed design and behaviour | Verification |
+|---|---|---|---|
+| DLD-001 | Authentication — KAN-16 | Managed identity or approved library; validate token signature, issuer, audience and expiry; recover securely; rate-limit failed logins; redact logs | Invalid/expired tokens denied, login and recovery tests, MFA policy review |
+| DLD-002 | RBAC — KAN-17, KAN-21 | Default-deny role/permission map; staff routes require explicit staff permission; check object and action at service boundary; deny privilege escalation | Role matrix and forbidden action tests |
+| DLD-003 | Tenant isolation — KAN-18, KAN-19 | Resolve tenant from trusted membership; scope every query/cache/job/document/retrieval operation; tenant-aware unique/FK constraints and row policies where applicable; reject unknown tenant | Two-tenant negative tests at every boundary; no cross-tenant results |
+| DLD-004 | Invoice and fraud management — KAN-22, FR-006/019/020 | Validate supplier, currency, amount and invoice reference; check duplicates within a tenant; compare against approved supplier details; flag with reason; maintain status and history | Synthetic normal/duplicate/changed-bank cases; no cross-tenant matching |
+| DLD-005 | Human approval — FR-019, NFR-005 | Explicit state machine; authorize approver; prohibit submitter from self-approval; transactionally record decision and audit event; reject stale transitions or retries safely | State, self-approval, concurrency and replay tests |
+| DLD-006 | Document storage — KAN-22 | Private bucket; server-generated tenant-scoped object keys; validate size/type, quarantine until checks complete; authorise short-lived access; fail closed | Malicious/invalid uploads, guessed keys and cross-tenant download tests |
+| DLD-007 | REST API — KAN-23 | Versioned endpoints; schemas, auth and scopes; enforce tenant filtering; bounded pagination, rate limits, idempotency and non-revealing errors | Contract tests, broken object-level authorisation and abuse tests |
+| DLD-008 | AI assistant — KAN-24, KAN-25 | Authorise before retrieval; only tenant-scoped minimum context; treat documents as untrusted; redact sensitive fields; validate output; answer with evidence/uncertainty; no payment/write tools | Injection, fabricated answers, tenant leakage and model timeout tests |
+| DLD-009 | Cloud and IaC — KAN-26, KAN-27 | Separate dev/test/prod; private resources, TLS, KMS, least-privilege IAM, secret manager, budget and teardown; no live deployment until approved | IaC scans, policy review, budget/restore/failure tests |
+| DLD-010 | CI/CD — KAN-28, KAN-29 | Scoped PRs, protected branches, least-privilege workflows, pinned dependencies/actions, automated tests/scans, SBOM and evidence; block policy violations | Known test finding blocks release; rollback proof |
+| DLD-011 | Monitoring — KAN-30 | Structured audit events with timestamp, action, result, correlation ID and appropriate pseudonymous actor/tenant IDs; avoid invoice bodies, tokens and bank details; alert on denied access and anomalies | Event schema, log redaction and alert simulation |
+| DLD-012 | QA and recovery — KAN-19, KAN-31, KAN-95, KAN-98 | Trace tests to FR/NFR; synthetic fixtures; negative paths and regression; validate backup/recovery and rollback; document residual risks | Reproducible evidence, relevant specialist review and human release gate |
+
+### Proposed structured and unstructured data model
+
+```mermaid
+erDiagram
+    ORGANISATION ||--o{ MEMBERSHIP : has
+    USER ||--o{ MEMBERSHIP : belongs
+    ORGANISATION ||--o{ SUPPLIER : owns
+    ORGANISATION ||--o{ INVOICE : owns
+    SUPPLIER ||--o{ INVOICE : issues
+    INVOICE ||--o{ DOCUMENT : contains
+    INVOICE ||--o{ FRAUD_FLAG : receives
+    INVOICE ||--o{ APPROVAL : reviewed
+    ORGANISATION ||--o{ AUDIT_EVENT : records
+```
+
+Every tenant-owned entity stores an organisation identifier. Composite constraints prevent linking invoice, supplier, documents and decisions across organisations. Documents store private object references, not publicly accessible links. Approved supplier bank details are sensitive; minimise, encrypt and mask them. Membership determines roles. Audit events record actions, outcomes and references without financial payloads.
+
+### Invoice lifecycle
+
+```mermaid
+flowchart TD
+    U["Authorised member uploads invoice"] --> V{"Validated and tenant-scoped?"}
+    V -- No --> X["Reject or quarantine and audit"]
+    V -- Yes --> S["Store record and verified document"]
+    S --> F{"Duplicate or suspicious supplier change?"}
+    F -- Yes --> FLAG["Flag for investigation"]
+    F -- No --> R["Ready for human review"]
+    FLAG --> R
+    FLAG --> Q["Optional AI explanation"]
+    Q --> R
+    R --> G{"Authorised approver, not submitter?"}
+    G -- No --> D["Deny and audit"]
+    G -- Yes --> H{"Human decision"}
+    H -- Reject --> J["Rejected"]
+    H -- Needs review --> FLAG
+    H -- Approve --> K["Simulated approval recorded"]
+    J --> AUD["Audit event"]
+    K --> AUD
+```
+
+### API contract (draft)
+
+All protected endpoints require server-verified identity and tenant/object permission; the API must not expose cross-tenant existence or raw sensitive errors. Final schemas and scopes are pending KAN-23.
+
+| Method and route | Intent | Allowed actor |
+|---|---|---|
+| GET /api/v1/invoices | List permitted invoices | Member, approver, authorised tenant admin |
+| POST /api/v1/invoices | Create tenant invoice and metadata | Member with create permission |
+| GET /api/v1/invoices/{id} | Retrieve authorised invoice | Permitted tenant user |
+| POST /api/v1/invoices/{id}/documents | Upload document for validation | Member with upload permission |
+| POST /api/v1/invoices/{id}/submit | Submit eligible invoice for review | Authorised member |
+| POST /api/v1/invoices/{id}/decision | Review or approve/reject invoice | Independent approver |
+| GET /api/v1/invoices/{id}/flags | Retrieve fraud flags | Permitted tenant user |
+| POST /api/v1/assistant/query | Ask for scoped read-only explanations | Permitted tenant user |
+
+External API clients must have explicitly scoped credentials and rate limits; staff administration endpoints require separate permissions. No anonymous access to records.
+
+## Requirements register
+
+All entries below are proposed pending KAN-79/80 scope and acceptance criteria review. Jira is the live register; this is a versioned baseline. The original 23 functional and 24 non-functional requirements and role references are retained. No generic feature is automatically in MVP. Tenant isolation is mandatory. No customer data or production deployment until approved.
+
+<details>
+<summary><strong>Functional requirements (23)</strong></summary>
+
+| ID | Requirement | Responsible role | Jira record |
+|---|---|---|---|
+| FR-001 | User registration and authentication | role-software-engineer | [KAN-32](https://swcloud93.atlassian.net/browse/KAN-32) |
+| FR-002 | Role-based access control | role-software-engineer | [KAN-33](https://swcloud93.atlassian.net/browse/KAN-33) |
+| FR-003 | User dashboard | role-software-engineer | [KAN-34](https://swcloud93.atlassian.net/browse/KAN-34) |
+| FR-004 | AI-powered application functionality | role-ai-engineer | [KAN-35](https://swcloud93.atlassian.net/browse/KAN-35) |
+| FR-005 | Input and output validation | role-software-engineer | [KAN-36](https://swcloud93.atlassian.net/browse/KAN-36) |
+| FR-006 | Security risk identification | role-ai-security | [KAN-37](https://swcloud93.atlassian.net/browse/KAN-37) |
+| FR-007 | Vulnerability reporting | role-software-engineer | [KAN-38](https://swcloud93.atlassian.net/browse/KAN-38) |
+| FR-008 | Security notifications and alerts | role-software-engineer | [KAN-39](https://swcloud93.atlassian.net/browse/KAN-39) |
+| FR-009 | User activity and audit logging | role-software-engineer | [KAN-40](https://swcloud93.atlassian.net/browse/KAN-40) |
+| FR-010 | Administrative controls | role-software-engineer | [KAN-41](https://swcloud93.atlassian.net/browse/KAN-41) |
+| FR-011 | Secure data management | role-software-engineer | [KAN-42](https://swcloud93.atlassian.net/browse/KAN-42) |
+| FR-012 | Security report generation | role-software-engineer | [KAN-43](https://swcloud93.atlassian.net/browse/KAN-43) |
+| FR-013 | External API integrations | role-software-engineer | [KAN-44](https://swcloud93.atlassian.net/browse/KAN-44) |
+| FR-014 | Security incident reporting | role-secops | [KAN-45](https://swcloud93.atlassian.net/browse/KAN-45) |
+| FR-015 | User data deletion and management | role-software-engineer | [KAN-46](https://swcloud93.atlassian.net/browse/KAN-46) |
+| FR-016 | Public company website | role-software-engineer | [KAN-47](https://swcloud93.atlassian.net/browse/KAN-47) |
+| FR-017 | Customer organisation management | role-software-engineer | [KAN-48](https://swcloud93.atlassian.net/browse/KAN-48) |
+| FR-018 | Multi-tenant customer workspaces | role-software-engineer | [KAN-49](https://swcloud93.atlassian.net/browse/KAN-49) |
+| FR-019 | Structured workflow data management | role-software-engineer | [KAN-50](https://swcloud93.atlassian.net/browse/KAN-50) |
+| FR-020 | Document upload, storage and retrieval | role-software-engineer | [KAN-51](https://swcloud93.atlassian.net/browse/KAN-51) |
+| FR-021 | AI-assisted document retrieval | role-ai-engineer | [KAN-52](https://swcloud93.atlassian.net/browse/KAN-52) |
+| FR-022 | Versioned REST API | role-software-engineer | [KAN-53](https://swcloud93.atlassian.net/browse/KAN-53) |
+| FR-023 | Account recovery | role-software-engineer | [KAN-54](https://swcloud93.atlassian.net/browse/KAN-54) |
+
+</details>
+
+<details>
+<summary><strong>Non-functional requirements (24)</strong></summary>
+
+| ID | Requirement | Responsible role | Jira record |
+|---|---|---|---|
+| NFR-001 | Encryption in transit and at rest | role-cloud-security | [KAN-55](https://swcloud93.atlassian.net/browse/KAN-55) |
+| NFR-002 | Least privilege and secure access | role-cloud-security | [KAN-56](https://swcloud93.atlassian.net/browse/KAN-56) |
+| NFR-003 | Prompt injection protection | role-ai-security | [KAN-57](https://swcloud93.atlassian.net/browse/KAN-57) |
+| NFR-004 | Sensitive data leakage prevention | role-ai-security | [KAN-58](https://swcloud93.atlassian.net/browse/KAN-58) |
+| NFR-005 | Human oversight of high-risk AI actions | role-grc | [KAN-59](https://swcloud93.atlassian.net/browse/KAN-59) |
+| NFR-006 | Acceptable application response times | role-solutions-architect | [KAN-60](https://swcloud93.atlassian.net/browse/KAN-60) |
+| NFR-007 | Support increasing user demand | role-solutions-architect | [KAN-61](https://swcloud93.atlassian.net/browse/KAN-61) |
+| NFR-008 | Service availability targets | role-cloud-security | [KAN-62](https://swcloud93.atlassian.net/browse/KAN-62) |
+| NFR-009 | Graceful handling of system failures | role-software-engineer | [KAN-63](https://swcloud93.atlassian.net/browse/KAN-63) |
+| NFR-010 | Applicable regulatory and privacy obligations | role-grc | [KAN-64](https://swcloud93.atlassian.net/browse/KAN-64) |
+| NFR-011 | Modular, documented and testable code | role-cto | [KAN-65](https://swcloud93.atlassian.net/browse/KAN-65) |
+| NFR-012 | Centralised logging, metrics and monitoring | role-secops | [KAN-66](https://swcloud93.atlassian.net/browse/KAN-66) |
+| NFR-013 | Backup and disaster recovery | role-cloud-security | [KAN-67](https://swcloud93.atlassian.net/browse/KAN-67) |
+| NFR-014 | Dependency and software integrity verification | role-devsecops | [KAN-68](https://swcloud93.atlassian.net/browse/KAN-68) |
+| NFR-015 | Accessible and intuitive user experience | role-product-manager | [KAN-69](https://swcloud93.atlassian.net/browse/KAN-69) |
+| NFR-016 | Traceability of engineering and security decisions | role-grc | [KAN-70](https://swcloud93.atlassian.net/browse/KAN-70) |
+| NFR-017 | Mandatory security verification before releases | role-devsecops | [KAN-71](https://swcloud93.atlassian.net/browse/KAN-71) |
+| NFR-018 | Ongoing vulnerability detection and remediation | role-secops | [KAN-72](https://swcloud93.atlassian.net/browse/KAN-72) |
+| NFR-019 | AI accuracy and output reliability | role-ai-engineer | [KAN-73](https://swcloud93.atlassian.net/browse/KAN-73) |
+| NFR-020 | Secure use of Codex and AI-generated code | role-devsecops | [KAN-74](https://swcloud93.atlassian.net/browse/KAN-74) |
+| NFR-021 | Infrastructure and AI consumption cost efficiency | role-cto | [KAN-75](https://swcloud93.atlassian.net/browse/KAN-75) |
+| NFR-022 | Mandatory multi-tenant data isolation | role-solutions-architect | [KAN-76](https://swcloud93.atlassian.net/browse/KAN-76) |
+| NFR-023 | Incident detection and response targets | role-secops | [KAN-77](https://swcloud93.atlassian.net/browse/KAN-77) |
+| NFR-024 | Security verification against threat scenarios | role-qa | [KAN-78](https://swcloud93.atlassian.net/browse/KAN-78) |
+
+</details>
+
+### Traceability
+
+Existing engineering tasks KAN-4–31 carry role and requirement labels where applicable. Requirement descriptions reference related engineering tasks or gaps. KAN-79–101 track governance and additional engineering gaps; refine dependencies and acceptance criteria before execution. Labels are not actual account assignments or native links. QA verifies measurable criteria, security specialists review relevant risks, and the Founder approves scope and material risks.
+
+## Jira delivery plan
+
+Jira is the live backlog and workflow system. The tables below are a documentation baseline of existing records, **not new tickets, assignments or status transitions**. Dependencies/gates are suggested planning relationships to validate before execution, not verified Jira issue links. Titles are concise descriptions; refer to Jira for exact wording and current status. Do not treat the first three placeholder records as completed deliverables.
+
+<details>
+<summary><strong>Epics (9)</strong></summary>
+
+| Jira | Deliverable | Primary responsible role | Depends on / gate |
+|---|---|---|---|
+| [KAN-4](https://swcloud93.atlassian.net/browse/KAN-4) | Product foundation and requirements | Product Manager | 79, 80 |
+| [KAN-5](https://swcloud93.atlassian.net/browse/KAN-5) | Authentication and RBAC | Software Engineer | 14, 15 |
+| [KAN-6](https://swcloud93.atlassian.net/browse/KAN-6) | Multi-tenant isolation | Solutions Architect | 79, 80; 14, 15 |
+| [KAN-7](https://swcloud93.atlassian.net/browse/KAN-7) | Public website, customer workspace and admin portal | Software Engineer | 5, 6 |
+| [KAN-8](https://swcloud93.atlassian.net/browse/KAN-8) | Structured data, documents and API | Software Engineer | 6 |
+| [KAN-9](https://swcloud93.atlassian.net/browse/KAN-9) | AI assistant integration | AI Engineer | 8, 25, 100 |
+| [KAN-10](https://swcloud93.atlassian.net/browse/KAN-10) | Cloud infrastructure and IaC | Cloud Security Engineer | 14, 15, 27 |
+| [KAN-11](https://swcloud93.atlassian.net/browse/KAN-11) | DevSecOps and supply chain | DevSecOps Engineer | 81, 88 |
+| [KAN-12](https://swcloud93.atlassian.net/browse/KAN-12) | Monitoring and operational readiness | SecOps Engineer | 11, 30, 31 |
+
+</details>
+
+<details>
+<summary><strong>Engineering tasks (19)</strong></summary>
+
+| Jira | Deliverable | Primary responsible role | Depends on / gate |
+|---|---|---|---|
+| [KAN-13](https://swcloud93.atlassian.net/browse/KAN-13) | Define MVP, personas and acceptance criteria | Product Manager | 79, 80 |
+| [KAN-14](https://swcloud93.atlassian.net/browse/KAN-14) | HLD, architecture and data-flow diagram | Solutions Architect | 13 |
+| [KAN-15](https://swcloud93.atlassian.net/browse/KAN-15) | STRIDE threat model and trust boundaries | Solutions Architect | 14 |
+| [KAN-16](https://swcloud93.atlassian.net/browse/KAN-16) | Registration, login and account recovery | Software Engineer | 14, 15 |
+| [KAN-17](https://swcloud93.atlassian.net/browse/KAN-17) | Product roles and server-side authorisation | Software Engineer | 16 |
+| [KAN-18](https://swcloud93.atlassian.net/browse/KAN-18) | Tenant model and access policies | Software Engineer | 14, 17 |
+| [KAN-19](https://swcloud93.atlassian.net/browse/KAN-19) | Cross-tenant negative tests | QA Engineer | 17, 18, 22, 23, 25 |
+| [KAN-20](https://swcloud93.atlassian.net/browse/KAN-20) | Public site and customer workspace | Software Engineer | 16, 17 |
+| [KAN-21](https://swcloud93.atlassian.net/browse/KAN-21) | Separate staff admin portal | Software Engineer | 17, 18 |
+| [KAN-22](https://swcloud93.atlassian.net/browse/KAN-22) | Relational schema and private document storage | Software Engineer | 18 |
+| [KAN-23](https://swcloud93.atlassian.net/browse/KAN-23) | Versioned REST API | Software Engineer | 17, 18, 22 |
+| [KAN-24](https://swcloud93.atlassian.net/browse/KAN-24) | Managed AI assistant integration | AI Engineer | 22, 25, 100 |
+| [KAN-25](https://swcloud93.atlassian.net/browse/KAN-25) | Secure prompts, retrieval and output handling | AI Security Engineer | 15, 18, 89 |
+| [KAN-26](https://swcloud93.atlassian.net/browse/KAN-26) | Terraform and least-privilege cloud environment | Cloud Security Engineer | 14, 15, 27 |
+| [KAN-27](https://swcloud93.atlassian.net/browse/KAN-27) | Budgets, alerts and teardown plan | Cloud Security Engineer | Founder spending approval |
+| [KAN-28](https://swcloud93.atlassian.net/browse/KAN-28) | GitHub Actions quality and security pipeline | DevSecOps Engineer | 81, 88, 90 |
+| [KAN-29](https://swcloud93.atlassian.net/browse/KAN-29) | Security gates and SBOM | DevSecOps Engineer | 28 |
+| [KAN-30](https://swcloud93.atlassian.net/browse/KAN-30) | Audit logs, monitoring and alerts | SecOps Engineer | 15, 26 |
+| [KAN-31](https://swcloud93.atlassian.net/browse/KAN-31) | Release validation and incident exercise | QA Engineer | 19, 29, 30, 95, 97 |
+
+</details>
+
+<details>
+<summary><strong>Governance and additional engineering tasks (23)</strong></summary>
+
+| Jira | Deliverable | Primary responsible role | Depends on / gate |
+|---|---|---|---|
+| [KAN-79](https://swcloud93.atlassian.net/browse/KAN-79) | Approve product vision and MVP scope | Founder / CEO | Human approval |
+| [KAN-80](https://swcloud93.atlassian.net/browse/KAN-80) | Approve FR/NFR and measurable acceptance criteria | Founder / CEO | 79 |
+| [KAN-81](https://swcloud93.atlassian.net/browse/KAN-81) | Technical standards | CTO | 79 |
+| [KAN-82](https://swcloud93.atlassian.net/browse/KAN-82) | Architecture decision process | CTO | 81 |
+| [KAN-83](https://swcloud93.atlassian.net/browse/KAN-83) | Formal RACI | Product Manager | 79 |
+| [KAN-84](https://swcloud93.atlassian.net/browse/KAN-84) | Information security policies | GRC Lead | 79 |
+| [KAN-85](https://swcloud93.atlassian.net/browse/KAN-85) | Risk register | GRC Lead | 15, 84 |
+| [KAN-86](https://swcloud93.atlassian.net/browse/KAN-86) | Privacy and data protection | GRC Lead | 79, 84 |
+| [KAN-87](https://swcloud93.atlassian.net/browse/KAN-87) | AI governance | GRC Lead | 79, 86 |
+| [KAN-88](https://swcloud93.atlassian.net/browse/KAN-88) | Codex permissions and boundaries | CTO | 81, 84 |
+| [KAN-89](https://swcloud93.atlassian.net/browse/KAN-89) | Secure AI development standards | AI Security Engineer | 87, 88 |
+| [KAN-90](https://swcloud93.atlassian.net/browse/KAN-90) | GitHub branch protection | DevSecOps Engineer | 81, 88 |
+| [KAN-91](https://swcloud93.atlassian.net/browse/KAN-91) | Secret scanning | DevSecOps Engineer | 28 |
+| [KAN-92](https://swcloud93.atlassian.net/browse/KAN-92) | DAST in authorised environments | DevSecOps Engineer | 28, deployed test environment |
+| [KAN-93](https://swcloud93.atlassian.net/browse/KAN-93) | AI threat model | AI Security Engineer | 15, 89 |
+| [KAN-94](https://swcloud93.atlassian.net/browse/KAN-94) | AI accuracy and safety evaluation | AI Engineer | 24, 25, 93 |
+| [KAN-95](https://swcloud93.atlassian.net/browse/KAN-95) | FR/NFR verification plan | QA Engineer | 80, 15 |
+| [KAN-96](https://swcloud93.atlassian.net/browse/KAN-96) | Vulnerability management | SecOps Engineer | 29, 30 |
+| [KAN-97](https://swcloud93.atlassian.net/browse/KAN-97) | Incident response playbook | SecOps Engineer | 85, 30 |
+| [KAN-98](https://swcloud93.atlassian.net/browse/KAN-98) | Backup/restore and recovery objectives | Cloud Security Engineer | 80, 26 |
+| [KAN-99](https://swcloud93.atlassian.net/browse/KAN-99) | Measurable performance and availability targets | Solutions Architect | 80 |
+| [KAN-100](https://swcloud93.atlassian.net/browse/KAN-100) | Third-party/provider evaluation | GRC Lead | 79, 86, 87 |
+| [KAN-101](https://swcloud93.atlassian.net/browse/KAN-101) | Production readiness approval pack | CTO | 31, 94–99; human approval |
+
+</details>
+
+### Delivery sequence
+
+1. Approve scope and reconciled FR/NFR (KAN-79/80).
+2. Confirm product roles, RACI, measurable acceptance criteria and technical/Codex boundaries (KAN-81–83, KAN-88, KAN-95).
+3. Refine architecture, DLDs, data flows and threat models (KAN-14/15, KAN-93).
+4. Establish local synthetic test fixtures, secure CI/CD and tenant/auth foundations.
+5. Implement invoice workflows, API and AI assistant incrementally, verifying tenant isolation at each boundary.
+6. Release only after documented verification, risk decisions and human approval.
+
+## Security, testing and quality gates
+
+Security is continuous from discovery through operation, not a final-stage add-on.
+
+```mermaid
+flowchart LR
+    P["Plan and threat model"] --> C["Code on scoped branch"]
+    C --> PR["Pull request and peer review"]
+    PR --> T["Tests: unit, integration, tenancy"]
+    T --> S["SAST, SCA, secrets, IaC, container scans"]
+    S --> G{"Policy and evidence pass?"}
+    G -- No --> C
+    G -- Yes --> A["Authorised release approval"]
+    A --> D["Deploy to approved environment"]
+    D --> M["DAST, monitoring and incident response"]
+    M --> P
+```
+
+| Security concern | Proposed control | Required evidence before release |
+|---|---|---|
+| Cross-tenant data exposure | Server-side membership and object authorisation, tenant-scoped DB/storage/retrieval/cache, deny by default | Negative tests using two synthetic tenants; zero unauthorised disclosure in tested scenarios |
+| Broken access control | Explicit permissions, independent approver, separate staff portal, MFA policy | Role/action matrix, access denied tests, no self-approval |
+| Fraud and false positives | Tenant-specific duplicate and supplier-change flags with evidence, human decision | Synthetic fraud and benign test cases; accuracy criteria approved |
+| Prompt injection and data leakage | Untrusted document handling, scoped retrieval, read-only tools, minimal redacted context, output validation | Adversarial prompts and documents; no unauthorised retrieval or write action |
+| File handling | Private storage, validation, scanning/quarantine and bounded access | Invalid files rejected; no unauthorised object access |
+| Supply chain | Pinned dependencies/actions, scans, SBOM, protected PRs and least privilege | Actual scan/CI reports; no release with unresolved blocking findings |
+| Cloud and secrets | IAM least privilege, encryption, managed secrets, isolated environments and budget controls | IaC and policy checks, secrets scans, approved cost plan |
+| Availability and recovery | Rate limits, graceful failure, backups, documented rollback | Approved targets, load/failure and restore tests |
+| Monitoring and privacy | Redacted structured logging, alerts, data retention and reviewed incident response | Sample events, alert exercise, privacy review |
+
+Test types: unit, integration, API contract, tenant isolation, RBAC, document security, AI adversarial/evaluation, SAST, dependency scanning, secret scanning, IaC/container scanning, authorised DAST, and recovery/incident exercises. Exact quantitative latency, availability, RTO/RPO, AI quality and vulnerability severity thresholds are pending acceptance criteria (KAN-80, 94, 95, 98, 99). Security tooling listed here is planned; no scans or controls have been attested by this documentation update.
+
+## Development roadmap
+
+| Stage | Project 1 status | Exit deliverable |
+|---|---|---|
+| 1 — Discovery and requirements | In progress | Approved problem, scope, personas, FR/NFR and acceptance criteria |
+| 2 — Product definition and architecture | In progress (draft design) | Approved architecture, user roles, constraints and design decisions |
+| 3 — Technical design and infrastructure | Proposed / awaiting prior gates | Approved DLDs, threat model, local environment and infrastructure design |
+| 4 — Development and implementation | Not verified as started | Tenant/auth foundations and incremental MVP features |
+| 5 — Integration and automation | Not verified as started | API, managed AI and verified CI/CD integration |
+| 6 — Testing, security and QA | Not verified as started | Traceable tests, scan evidence, tenant/AI validation and remediation |
+| 7 — Deployment and operational readiness | Not started / not verified | Approved release, runbooks, monitoring, restore and rollback |
+| 8 — Commercialisation, scaling and continuous improvement | Not started / not verified | Validated market, cost and growth plan; continuous security improvements |
+
+Project 2 has separate stages; all are unverified pending its source materials. Do not infer completion from Project 1.
+
+## Decisions, risks and next actions
+
+### Decision register (open)
+
+| Decision | Current position | Approval / reference |
+|---|---|---|
+| Domain scope | FinTech invoice-fraud concept; reconcile generic Jira workflow requirements | Founder — KAN-79/80 |
+| Product RBAC | Four proposed roles, separation of duties | Product/CTO/Founder — KAN-17, 80 |
+| Architecture | Local-first modular service, proposed stack and tenant partitioning | CTO/Architect recommendation; approved decision process — KAN-14, 82 |
+| AI provider | AWS Bedrock in initial brief; model/region/cost/data terms not approved | KAN-100 and Founder |
+| Data retention and compliance | Synthetic data only during development; privacy and retention policy unresolved | GRC — KAN-86 |
+| Release and engineering policy | Proposed controls; branch rules and quantitative release criteria not verified | CTO/DevSecOps — KAN-81, 88, 90, 101 |
+| Second project | Independent scope unknown | Retrieve original materials before planning |
+
+### Initial risk register
+
+| Risk | Proposed mitigation | Responsible role |
+|---|---|---|
+| Cross-tenant disclosure (highest) | Mandatory isolation tests and layered authorisation | Solutions Architect |
+| AI hallucinations or injection | Scoped read-only retrieval, evidence-based explanation, adversarial tests | AI Security Engineer |
+| Fraud flag errors or inappropriate approvals | Human review, verified supplier changes, independent approval | Product Manager / Software Engineer |
+| Sensitive data in logs or repo | Synthetic data, redaction, secret scanning and private storage | GRC / DevSecOps |
+| Scope creep or duplicated work | Reconcile existing Jira baseline before implementation | Product Manager |
+| Unexpected cloud/model costs | Local-first, budget alerts, approval and teardown | Cloud Security Engineer |
+| Unverified controls / premature claims | Evidence-based gates and human release decision | QA / CTO |
+
+### Next milestone
+
+**Approve the Project 1 MVP and requirement baseline, then formally review the HLD/DLDs and threat model.** The documentation baseline is established; KAN-79 and KAN-80 are the next decision gates. Architecture, acceptance criteria, RACI, cost limits and implementation plans remain pending. No product features or real infrastructure are represented as completed.
+
+## Working with OpenAI Codex
+
+- [AGENTS.md](AGENTS.md) contains repository-specific operating instructions for OpenAI Codex / ChatGPT.
+- Read this README and any authorised Jira ticket before working; make scoped changes with traceability, tests, security evidence and an explicit handover.
+- Jira remains the live source of task statuses; GitHub records code and versioned documentation. Confluence and draw.io can hold approved business and diagram artefacts; their current state must be independently verified.
+- Do not assume a separate ChatGPT/Codex session shares conversation state. Use the repository baseline and actual ticket evidence to continue from the current point.
+- No real financial data, tokens, secrets or private training materials in this public repository.
