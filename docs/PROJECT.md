@@ -4,7 +4,7 @@ Related documents: [README](../README.md), [Codex instructions](../AGENTS.md) an
 
 Invoice management, fraud-risk detection and AI-assisted financial workflows.
 
-**Document version:** 1.1 (16 December 2026), migrated from README v1.4
+**Document version:** 1.2 (16 December 2026), migrated from README v1.4
 
 **Change history**
 - v1.0 - 16 December 2026: Consolidated company, requirements, roles and HLD/DLD baseline (commit `54cb8a8`).
@@ -16,6 +16,8 @@ Invoice management, fraud-risk detection and AI-assisted financial workflows.
 - Handbook v1.1 (16 December 2026): Standardised technical terminology and presentation. Consolidated diagram flows, topology, entity relationships, invoice lifecycle and release gates into traceable tables; linked canonical README diagrams. All requirements, design decisions and version history preserved.
 
 > **Project status:** Requirements and governance in progress. Architecture and detailed designs below are proposed, not deployed or verified. This repository contains the planning baseline for the core SecureFlow AI platform; approval of this documentation does not constitute approval to implement features, spend money or deploy.
+
+- v1.2 (16 December 2026): Architecture v2 approved (ADR-031 to ADR-037). Historical architecture text retained; current architecture and decision record linked. No implementation or Jira changes.
 
 ## Contents
 
@@ -113,6 +115,8 @@ These are engineering and governance responsibilities, not application user role
 
 ## High-level design (HLD)
 
+**Superseded by [Architecture v2 HLD](architecture/v2/HLD.md) and [DFD](architecture/v2/DFD.md).** The following v1 architecture remains for history; current topology and AI/live-update details are in v2.
+
 **Design status:** proposed full production architecture for review in KAN-14/15, after scope and requirement decisions. Develop the same modular application locally first; design for production from the outset and deploy on demand for an approved demonstration only. Use draw.io to formalise the approved system diagram and trust boundaries. The linked architecture overview and logical flow table represent the production system, not a deployed environment.
 
 The canonical [production architecture overview](../README.md#architecture) visualises these trust boundaries. The following table retains the complete logical application and data flows.
@@ -187,6 +191,8 @@ Production requires private application and data resources, TLS at approved boun
 Owner-approved workload-led design decisions are recorded in ADR-022–030. Previously open decisions (including identity, exact model, region, versions, sizing, cost and data terms) stay open; no service is implemented. No redundant platform: ECS/Fargate is the sole cloud container orchestrator, Lambda handles bounded events, SQS handles queues and PostgreSQL handles relational and vector data with separate roles/schemas. Kinesis is intentionally excluded pending measured need. Scope and acceptance remain subject to KAN-79/80, KAN-82 and KAN-100. No paid infrastructure before founder approval.
 
 ## Deployment profiles
+
+**Historical v1 profiles; superseded by [v2 deployment profiles](architecture/v2/DEPLOYMENT-PROFILES.md).** ADR-037 replaces the single-account demo assumption with one workload account and an independent log archive; the same security controls remain enforced.
 
 | Configuration | Production | Demo | Showcase | Local |
 |---|---|---|---|---|
@@ -297,6 +303,8 @@ Proposed entry point, **not yet created or runnable**:
 The future wrapper must refuse production state, wrong account/region/profile, mismatched run IDs/tags, out-of-scope resources, missing approval or changed plans. Verify the caller, isolated state and exact reviewed destroy plan; require explicit operator confirmation of the approved run without auto-approve. Apply only the reviewed plan, not an account-wide deletion. Treat retention exclusions and non-Terraform resources separately; never silently delete logs, shared infrastructure or backups beyond the authorised scope. Export approved redacted evidence, confirm resource inventory against the plan and check billing after refresh. Report all survivors and any recurring charges. No unattended expiry-triggered destruction.
 
 ## Detailed-level designs (DLDs)
+
+All 16 original contracts retained. See [v2 traceability](architecture/v2/TRACEABILITY.md) for updated artefact links and [v2 data catalogue](architecture/v2/DATA-CATALOGUE.md) for new logical entities.
 
 Each DLD is a proposed component contract, not an implementation claim. Refine it into acceptance criteria, data flows, error handling and tests before development.
 
@@ -627,6 +635,8 @@ Project 2 has separate stages; all are unverified pending its source materials. 
 | Second project | Independent scope unknown | Retrieve original materials before planning |
 
 ### Architecture Decision Records (ADRs)
+
+[v2 ADR register](architecture/v2/ADR.md) preserves the 30 records below and appends ADR-031 to ADR-037. ADR-022 superseded by ADR-031; ADR-026 by ADR-033; ADR-027 by ADR-035. ADR-001 retains the operating rule but its demo account assumption is superseded by ADR-037.
 
 The original decision register above remains; these numbered records add individual rationale, alternatives, implications and status under KAN-82. ADR-001 records the owner-approved operating rule; all technology/provider decisions retain their prior candidate status. No technology swaps or service provisioning are authorised. Add future service decisions at the end without renumbering; an unselected service cannot be provisioned without its own ADR and the relevant approval.
 

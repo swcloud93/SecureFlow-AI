@@ -1,6 +1,6 @@
 # SecureFlow AI - Codex operating instructions
 
-**Document version:** 1.5 (16 December 2026)
+**Document version:** 1.6 (16 December 2026)
 
 **Change history**
 - v1.0 - 16 December 2026: Consolidated Codex operating baseline (commit `54cb8a8`).
@@ -10,13 +10,15 @@
 - v1.4 - 16 December 2026: Employer-facing README and canonical project handbook; verify Mermaid diagrams and document versions.
 - v1.5 (16 December 2026): Record engineering documentation and diagram presentation standard. No product, design or approval changes.
 
+- v1.6 (16 December 2026): Architecture v2 source and diagrams; ADR-037 independent archive; retain architecture v1 and all requirement/decision identifiers.
+
 ## Product scope
 Preserve the [README](README.md)'s multi-tenant financial technology objective: invoice fraud detection, suspicious payment identification and financial data protection. Jira KAN also describes a multi-tenant AI workflow platform. Reconcile these descriptions through KAN-79/80 before implementing product features. Do not silently expand scope. AWS Bedrock is named in README; Jira allows evaluating Azure AI Foundry as well; obtain approval before selecting or changing providers.
 
 ## Operating rule - Design for Production, Deploy on Demand
 
 - Preserve the existing architecture, codebase, product scope and documentation structure; make the smallest authorised changes, not rewrites or technology swaps. No technology replacement without the owner's explicit instruction.
-- Design all HLDs, DLDs, decisions and implementation for the full production target. Production remains documented, not deployed. Production and demo use the same application artefacts and reusable Terraform modules with isolated state and configuration-only differences. Demo uses one dedicated account and small capacity; risk and limits must be documented.
+- Design all HLDs, DLDs, decisions and implementation for the full production target. Production remains documented, not deployed. Production and demo use the same application artefacts and reusable Terraform modules with isolated state and configuration-only differences. Demo uses one dedicated workload account plus an independent log-archive account (ADR-037) and small capacity; risk and limits must be documented.
 - Showcase is public static frontend content from the same project and a recorded walkthrough, with no live protected application, credentials or tenant data. Local is the same application using free, locally configured service equivalents; offline model fixtures are confined to testing, not represented as live AI.
 - Never weaken authentication/MFA, authorisation, tenant separation, encryption, audit logging, least privilege, secret handling or secure AI pathways for any runtime profile. No environment-specific bypasses. If parity cannot be verified, stop and report; local tests cannot attest AWS-managed controls.
 - Never provision, deploy, modify or destroy cloud resources without explicit owner approval for that exact run and action. A deployment approval is not teardown approval. Verify identity, account, region, state, cost and plan scope first; no unattended destruction or production deployment. Document evidence, residual costs, and post-teardown checks.
@@ -45,7 +47,7 @@ Preserve the [README](README.md)'s multi-tenant financial technology objective: 
 
 ## Repository continuity and approvals
 - Two independent SecureFlow AI projects must remain separate. This repository documents the core platform; do not infer the second workstream's scope or merge its backlog.
-- Treat README.md as the concise public entry point, docs/PROJECT.md as the canonical full project documentation and this file as Codex instructions. Keep role and requirement registers in the handbook; do not recreate duplicate documents. The AI threat model is in docs/AI-THREAT-MODEL.md. Use versioned redirects for legacy paths. Before finishing a documentation change containing Mermaid, render each changed and retained block in light and dark modes for GitHub readability or report the actual validation limitation; do not invent verification.
+- Treat README.md as the concise public entry point, docs/PROJECT.md as the canonical full project documentation and this file as Codex instructions. Use [architecture v2](docs/architecture/v2/README.md) for the current design and decision record. Keep role and requirement registers in the handbook; do not recreate duplicate documents. The AI threat model is in docs/AI-THREAT-MODEL.md. Use versioned redirects for legacy paths. Before finishing a documentation change containing Mermaid, render each changed and retained block in light and dark modes for GitHub readability or report the actual validation limitation; do not invent verification.
 - At the start of each session, inspect the repository state and relevant authorised Jira records. Do not presume access to another chat or automatically running agents.
 - Use a scoped branch and PR; for commits, pushes, merges, tags, deletions and other consequential changes obtain the user's approval and honour required branch protections. Do not force push or override required reviews/checks.
 - Jira changes require explicit authorisation; documentation changes alone do not create, assign, transition or complete tickets. Verify existing tickets and avoid duplicates.
@@ -56,7 +58,7 @@ Preserve the [README](README.md)'s multi-tenant financial technology objective: 
 - Apply a neutral, factual engineering tone and British English to README, all docs and diagrams. No emojis, ornamental symbols, marketing adjectives or exclamation marks. Use plain tables for delivery, requirements and progress. Report only evidenced implementation and tests.
 - README order: title, two-line description, no more than four factual badges, fictional-company and simulated-data note, contents, Problem, Capabilities, Architecture, Technology, Security by design, Key flows, Environments, Requirements, Delivery, Repository and Status. Label unapproved region, platform, technology and deployment status accurately.
 - Use tenant for the technical organisational boundary, AI assistant and administration portal consistently. Preserve established role names, entity identifiers, requirement IDs, ADRs, DLDs, Jira keys, all technical information and prior decisions.
-- Maintain five canonical Mermaid diagrams in README: production architecture, three security/business sequence diagrams and environments. Use neutral light-grey nodes, white stores, dark slate outlines and text; red dashed outlines only for trust boundaries. Preserve detailed technical flows and relationships in handbook/threat-model tables with links. Render every diagram in both GitHub light and dark mode where possible; fix errors, clipping, poor wrapping and overlaps. Explicitly report any unverified mode. No architectural changes under presentation-only approval.
+- Maintain five summary diagrams in README: production architecture and environments from the v2 PNG previews, and three security/business Mermaid sequence diagrams. The editable sources, classified DFDs and HLD are in docs/architecture/v2; v1 remains archived. Use neutral light-grey nodes, white stores, dark slate outlines and text; red dashed outlines only for trust boundaries. Preserve detailed technical flows and relationships in handbook/threat-model tables with links. Render every diagram in both GitHub light and dark mode where possible; fix errors, clipping, poor wrapping and overlaps. Explicitly report any unverified mode. No architectural changes under presentation-only approval.
 
 ## Current phase
 Requirements and governance only. FR/NFR records are proposed pending scope and measurable acceptance criteria. No application implementation is authorised by this file alone.

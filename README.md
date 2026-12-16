@@ -3,7 +3,7 @@
 A multi-tenant financial technology platform designed to manage invoices, identify potential payment fraud and protect financial data.  
 Designed for production, deployed on demand for demonstration.
 
-![Status: Design in progress](https://img.shields.io/badge/Status-Design_in_progress-475569?style=flat-square) ![Cloud: AWS, region pending](https://img.shields.io/badge/AWS-Region_pending-475569?style=flat-square) ![Platform: ECS Fargate (design)](https://img.shields.io/badge/Platform-ECS_Fargate_design-475569?style=flat-square) ![IaC: Terraform (planned)](https://img.shields.io/badge/IaC-Terraform_planned-475569?style=flat-square)
+![Status: Design in progress](https://img.shields.io/badge/Status-Design_in_progress-475569?style=flat-square) ![Cloud: AWS, London (design)](https://img.shields.io/badge/AWS-London_design-475569?style=flat-square) ![Platform: ECS Fargate (design)](https://img.shields.io/badge/Platform-ECS_Fargate_design-475569?style=flat-square) ![IaC: Terraform (planned)](https://img.shields.io/badge/IaC-Terraform_planned-475569?style=flat-square)
 
 **Project context:** Fictional company, simulated data. Architecture documented; implementation and deployment pending. This is a DevSecOps, Cloud Security and AI Security engineering project.
 
@@ -48,51 +48,17 @@ A tenant is an organisation with separately authorised users, invoices and docum
 
 The overview describes the intended production architecture, not deployed infrastructure or test evidence. Red dashed outlines identify trust boundaries.
 
-```mermaid
-%%{init: {"theme":"base","themeVariables":{"background":"#ffffff","primaryColor":"#f1f5f9","primaryTextColor":"#1e293b","primaryBorderColor":"#475569","lineColor":"#64748b","textColor":"#1e293b","secondaryColor":"#ffffff","tertiaryColor":"#f1f5f9","clusterBkg":"#f1f5f9","clusterBorder":"#b91c1c","titleColor":"#1e293b","edgeLabelBackground":"#ffffff","fontFamily":"Arial","fontSize":"14px","actorBkg":"#f1f5f9","actorBorder":"#475569","actorTextColor":"#1e293b","actorLineColor":"#64748b","signalColor":"#475569","signalTextColor":"#1e293b","labelBoxBkgColor":"#f1f5f9","labelBoxBorderColor":"#475569","labelTextColor":"#1e293b","loopTextColor":"#1e293b","noteBkgColor":"#ffffff","noteTextColor":"#1e293b","noteBorderColor":"#475569","activationBkgColor":"#f1f5f9","activationBorderColor":"#475569"},"flowchart":{"nodeSpacing":24,"rankSpacing":30,"wrappingWidth":250},"sequence":{"actorMargin":32,"boxMargin":10,"messageMargin":30,"noteMargin":8}}}%%
-flowchart TD
-    USERS["Tenants, staff, API clients"] --> EDGE["ALB and ACM"]
-    EDGE --> WEB
-    EDGE --> API
-    WEB --> AUTH["Identity and MFA"]
-    AUTH --> API
-    subgraph APP["Application trust boundary"]
-        WEB["Web interfaces"] --> API["FastAPI on ECS Fargate"]
-        API --> WORK["SQS and Lambda"]
-    end
-    subgraph DATA["Data trust boundary"]
-        DB[("RDS with pgvector")]
-        FILES[("Private S3")]
-    end
-    API --> DB
-    API --> FILES
-    WORK --> DB
-    WORK --> FILES
-    subgraph AI["AI trust boundary"]
-        CHAT["Chat service"] --> RET["Scoped retrieval and tools"]
-        RET --> MODEL["Bedrock and guardrails"]
-    end
-    API --> CHAT
-    RET --> DB
-    subgraph OPS["Operations trust boundary"]
-        AUD["Redacted audit logs"] --> SEC["Security monitoring"]
-    end
-    API --> AUD
-    WORK --> AUD
-    CHAT --> AUD
-    classDef store fill:#ffffff,stroke:#475569,color:#1e293b
-    class DB,FILES store
-    style APP fill:#f1f5f9,stroke:#b91c1c,stroke-width:2px,stroke-dasharray:6 4,color:#1e293b
-    style DATA fill:#f1f5f9,stroke:#b91c1c,stroke-width:2px,stroke-dasharray:6 4,color:#1e293b
-    style AI fill:#f1f5f9,stroke:#b91c1c,stroke-width:2px,stroke-dasharray:6 4,color:#1e293b
-    style OPS fill:#f1f5f9,stroke:#b91c1c,stroke-width:2px,stroke-dasharray:6 4,color:#1e293b
-```
+![Architecture v2 - production runtime](docs/architecture/v2/diagrams/previews/hld-v2-001.png)
 
-The web interfaces comprise the public website, tenant workspace and administration portal. The API verifies the token, MFA, role and tenant membership. The document worker uses SQS and Lambda; tenant records and knowledge embeddings use RDS PostgreSQL and pgvector, and validated documents use private S3. AI input and output guardrails, server-scoped retrieval and read-only tools are separate from application authorisation. Operations use redacted audit events, CloudWatch, GuardDuty and Security Hub. See the [high-level design and production topology](docs/PROJECT.md#high-level-design-hld) for all components, connections and boundary details.
+[Editable diagram](docs/architecture/v2/diagrams/drawio/hld-v2-001.drawio).
+
+The web interfaces comprise the public website, tenant workspace and administration portal. The API verifies the token, MFA, role and tenant membership. The document worker uses SQS and Lambda; tenant records and knowledge embeddings use RDS PostgreSQL and pgvector, and validated documents use private S3. AI input and output guardrails, server-scoped retrieval and read-only tools are separate from application authorisation. Live processing updates use tenant-scoped SSE on ECS, with authorised polling fallback. Operations use redacted audit events, CloudWatch, CloudTrail, GuardDuty and Security Hub, with a separate log-archive account. Bedrock model candidates are London-only and await account and regional verification. See the [high-level design and production topology](docs/architecture/v2/HLD.md) for all components, connections and boundary details.
+
+[Architecture v2 documents and editable diagrams](docs/architecture/v2/README.md) | [Superseded v1 archive](docs/architecture/v1/README.md).
 
 ## Technology
 
-Proposed and approved design choices, not installed services. See [architecture decision records](docs/PROJECT.md#architecture-decision-records-adrs).
+Proposed and approved design choices, not installed services. See [architecture decision records](docs/architecture/v2/ADR.md).
 
 | Workload | Technology | Purpose |
 |---|---|---|
@@ -102,7 +68,9 @@ Proposed and approved design choices, not installed services. See [architecture 
 | Document events / queues | Lambda / SQS | Bounded event processing, retries and decoupling |
 | Relational / vector data | RDS PostgreSQL / pgvector | Structured data and tenant-scoped knowledge base |
 | Documents | Private S3 | Encrypted object storage |
-| AI | Bedrock / Bedrock Guardrails | Managed model and input/output safeguards |
+| AI | Bedrock / Bedrock Guardrails | Application-managed chat orchestration, London-only Nova Pro and Titan V2 candidates; Option B |
+| Live updates | SSE on ECS Fargate | Tenant-scoped status, authenticated reconnect and polling fallback |
+| Independent archive | CloudTrail / CloudWatch / Lambda / S3 | Separate account and scoped log delivery; same security in both profiles |
 | Identity | Amazon Cognito (candidate) | Managed authentication/MFA; local compatibility review pending |
 | HTTPS ingress | ALB / ACM | Controlled certificate and routing design |
 | IaC / local | Terraform / Docker Compose | Shared cloud modules and free local development |
@@ -211,30 +179,18 @@ Authorised invoice uploads are quarantined, processed by bounded document jobs a
 
 ## Environments
 
-```mermaid
-%%{init: {"theme":"base","themeVariables":{"background":"#ffffff","primaryColor":"#f1f5f9","primaryTextColor":"#1e293b","primaryBorderColor":"#475569","lineColor":"#64748b","textColor":"#1e293b","secondaryColor":"#ffffff","tertiaryColor":"#f1f5f9","clusterBkg":"#f1f5f9","clusterBorder":"#b91c1c","titleColor":"#1e293b","edgeLabelBackground":"#ffffff","fontFamily":"Arial","fontSize":"14px","actorBkg":"#f1f5f9","actorBorder":"#475569","actorTextColor":"#1e293b","actorLineColor":"#64748b","signalColor":"#475569","signalTextColor":"#1e293b","labelBoxBkgColor":"#f1f5f9","labelBoxBorderColor":"#475569","labelTextColor":"#1e293b","loopTextColor":"#1e293b","noteBkgColor":"#ffffff","noteTextColor":"#1e293b","noteBorderColor":"#475569","activationBkgColor":"#f1f5f9","activationBorderColor":"#475569"},"flowchart":{"nodeSpacing":24,"rankSpacing":30,"wrappingWidth":250},"sequence":{"actorMargin":32,"boxMargin":10,"messageMargin":30,"noteMargin":8}}}%%
-flowchart TD
-    CODE["One codebase"] --> MODULE["Shared Terraform modules"]
-    MODULE --> PROD["Production: not deployed"]
-    MODULE --> DEMO["Demo: on demand"]
-    CODE --> LOCAL["Local: Docker Compose"]
-    CODE --> SHOW["Showcase: static site"]
-    SEC["Same applicable security controls"]
-    SEC --> PROD
-    SEC --> DEMO
-    SEC --> LOCAL
-    SEC --> SHOW
-    DEMO --> GATE["Deploy and teardown approvals"]
-```
+![Production and demo deployment profiles](docs/architecture/v2/diagrams/previews/hld-v2-002.png)
+
+[Editable diagram](docs/architecture/v2/diagrams/drawio/hld-v2-002.drawio).
 
 | Profile | Configuration | Status |
 |---|---|---|
 | Production | Full production design; shared cloud modules | Documented, not deployed |
-| Demo | Same modules and application; dedicated account, smaller capacity | Planned, on demand |
+| Demo | Same modules and application; dedicated workload account plus independent log archive, smaller capacity | Planned, on demand |
 | Showcase | Public static frontend plus recorded walkthrough | Planned; no protected functionality |
 | Local | Docker Compose and local service equivalents | Planned; free by default |
 
-Production and demo use the same application and modules. Local uses equivalent enforced controls; the showcase exposes public content only, not a protected application. Cloud deployments and teardown require separate explicit run-specific approval. The [deployment profiles](docs/PROJECT.md#deployment-profiles) record configuration differences, costs and accepted risks.
+Production and demo use the same application and modules. Local uses equivalent enforced controls; the showcase exposes public content only, not a protected application. Cloud deployments and teardown require separate explicit run-specific approval. The [deployment profiles](docs/architecture/v2/DEPLOYMENT-PROFILES.md) record configuration differences, costs and accepted risks.
 
 ## Requirements
 
@@ -251,7 +207,7 @@ Security requirements are integrated into the functional and non-functional regi
 | Stage | Method | Status |
 |---|---|---|
 | 1 Discovery | Requirements engineering | In progress |
-| 2 Architecture | HLD, DLDs and ADRs | Draft designs documented |
+| 2 Architecture | HLD, DLDs and ADRs | Architecture v2 design documented; implementation pending |
 | 3 Technical design | Threat modelling and IaC design | Planned / awaiting approval gates |
 | 4 Development | Secure core and invoice workflows | Not verified as started |
 | 5 Integration | CI/CD, APIs and AI after secure core | Planned |
@@ -266,7 +222,7 @@ Security requirements are integrated into the functional and non-functional regi
 | `README.md` | Public project overview |
 | [`AGENTS.md`](AGENTS.md) | Codex operating instructions and approval boundaries |
 | `.gitignore` | Repository exclusion rules |
-| [`docs/PROJECT.md`](docs/PROJECT.md) | Company, roles, production HLD, 16 DLDs, 30 ADRs, requirements, Jira delivery plan, roadmap, cost controls and demo runbook |
+| [`docs/PROJECT.md`](docs/PROJECT.md) | Company, roles, production HLD, 16 DLDs, 30 original ADRs, requirements, Jira delivery plan, roadmap, cost controls and demo runbook |
 | [`docs/AI-THREAT-MODEL.md`](docs/AI-THREAT-MODEL.md) | OWASP LLM Top 10, MITRE ATLAS and AI verification plan |
 | [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) | Reference to canonical requirements register |
 | [`docs/ROLES.md`](docs/ROLES.md) | Reference to canonical roles register |
@@ -283,3 +239,4 @@ The next milestone is the secure application foundation, subject to approved req
 - v1.0–1.4: Baseline and detailed changes preserved in the [project handbook](docs/PROJECT.md).
 - v1.5 (16 December 2026): Employer-facing summary, five design diagrams and links to full versioned documentation. Project 1 only.
 - v1.6 (16 December 2026): Standardised section order, terminology, factual badges, tables and diagram presentation. No changes to architecture, requirements, decisions or delivery status.
+- v1.7 (16 December 2026): Architecture v2 links, updated production/profile diagrams, live updates, regional model candidates and independent archive. Design only (ADR-031 to ADR-037).
