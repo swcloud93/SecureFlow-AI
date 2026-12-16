@@ -2,6 +2,12 @@
 
 **Security-first invoice management, fraud-risk detection and AI-assisted financial workflows**
 
+**Document version:** 1.1 (16 December 2026)
+
+**Change history**
+- v1.0 — 16 December 2026: Consolidated company, requirements, roles and HLD/DLD baseline (commit `54cb8a8`).
+- v1.1 — 16 December 2026: Owner-approved production-first operating rule, deployment profiles, production deployment view and security parity; no feature or technology changes.
+
 > **Project status:** Requirements and governance in progress. Architecture and detailed designs below are proposed, not deployed or verified. This repository contains the planning baseline for the core SecureFlow AI platform; approval of this documentation does not constitute approval to implement features, spend money or deploy.
 
 ## Contents
@@ -10,6 +16,7 @@
 - [Product scope and user roles](#product-scope-and-user-roles)
 - [Company roles and accountability](#company-roles-and-accountability)
 - [High-level design (HLD)](#high-level-design-hld)
+- [Deployment profiles](#deployment-profiles)
 - [Detailed-level designs (DLDs)](#detailed-level-designs-dlds)
 - [Requirements register](#requirements-register)
 - [Jira delivery plan](#jira-delivery-plan)
@@ -32,6 +39,10 @@ The application is intended to let organisations upload and manage invoices, fla
 | Project 2 — SecureFlow AI (second workstream) | Separate initiative; specification not verified in available materials | Unknown; preserve separate backlog and milestones until its source documents are available |
 
 This README describes Project 1. It does not merge the two projects or infer the second project's purpose.
+
+**Operating rule — Design for Production, Deploy on Demand.** One production architecture, one application codebase and shared infrastructure modules; runtime profiles change configuration and capacity, not security. Local development remains free by default. The full production estate is designed and documented, not provisioned. A live demo is created only for an authorised run and destroyed only with separate run-specific authorisation. The persistent showcase is a public static frontend and recorded walkthrough derived from the same project, not a live customer application.
+
+**Intended portfolio description, when supported by implementation evidence:** “Designed for production, built by me, deployed on demand for demonstration.” The current repository is still a documentation baseline.
 
 ## Product scope and user roles
 
@@ -91,7 +102,7 @@ These are engineering and governance responsibilities, not application user role
 
 ## High-level design (HLD)
 
-**Design status:** proposed architecture for review in KAN-14/15, after scope and requirement decisions. Build a modular application locally first; deploy only after the relevant approval, cost and security gates. Use draw.io to formalise the approved system diagram and trust boundaries.
+**Design status:** proposed full production architecture for review in KAN-14/15, after scope and requirement decisions. Develop the same modular application locally first; design for production from the outset and deploy on demand for an approved demonstration only. Use draw.io to formalise the approved system diagram and trust boundaries. The existing logical diagram below represents the production system's application and data flows, not a deployed environment.
 
 ```mermaid
 flowchart TD
@@ -117,6 +128,55 @@ flowchart TD
 
 Trust boundaries: public internet to authenticated API; identity and tenant-policy enforcement to application services; tenant partitions in data and retrieval; application-to-cloud storage and managed model; operational access to monitoring. Tenant IDs must derive from verified identity and membership, never from an untrusted request alone.
 
+### Production deployment view (proposed, not deployed)
+
+```mermaid
+flowchart TD
+    CUSTOMERS["Customer organisations A and B"]
+    STAFF["Authorised staff"]
+    CLIENTS["Authorised external API clients"]
+    CUSTOMERS --> EDGE
+    STAFF --> EDGE
+    CLIENTS --> EDGE
+    subgraph WORKLOAD["Production workload account boundary — account topology pending"]
+        EDGE["Public HTTPS ingress / frontend and separate staff portal"]
+        ID["Identity provider — enforced MFA"]
+        EDGE --> ID
+        EDGE --> AUTH["API — verified identity, RBAC, tenant context"]
+        ID --> AUTH
+        subgraph PRIVATE["Private application and database network — resilient across availability zones"]
+            AUTH --> APP1["Application replica — zone A"]
+            AUTH --> APP2["Application replica — zone B"]
+            APP1 --> DB[("Encrypted PostgreSQL — resilient primary / standby design")]
+            APP2 --> DB
+        end
+        APP1 --> OBJ[("Private encrypted S3 documents")]
+        APP2 --> OBJ
+        APP1 --> AI["Authorised tenant-scoped AI gateway"]
+        APP2 --> AI
+        AI --> DB
+        AI --> OBJ
+        AI --> BEDROCK["AWS Bedrock — read-only explanations"]
+        DB --> BACKUP["Encrypted backups and recovery"]
+        OBJ --> BACKUP
+        IAM["Least-privilege IAM, managed secrets and encryption keys"] -.-> APP1
+        IAM -.-> APP2
+    end
+    subgraph OPERATIONS["Production security / operations boundary — account topology pending"]
+        LOG["Redacted central audit logs, metrics and alerts"]
+        SEC["Cloud threat detection and consolidated security findings"]
+        LOG --> SEC
+        BACKUP --> RECOVERY["Controlled restore and recovery verification"]
+    end
+    AUTH --> LOG
+    APP1 --> LOG
+    APP2 --> LOG
+    AI --> LOG
+    DB --> LOG
+```
+
+Production requires private application and data resources, TLS at approved boundaries, least-privilege service identities, encrypted storage and backups, central security monitoring, controlled network egress and a resilient multi-zone design. Specific ingress, compute, network, availability, account and disaster-recovery decisions remain open; this diagram expresses the full production target, not selected service SKUs or verified infrastructure. The demo uses the same cloud modules and application artefacts with capacity and account settings adjusted, not a separate architecture. RTO/RPO and capacity targets remain subject to KAN-98/99; availability differences and residual account-level risk must be accepted for the specific demo run.
+
 ### Proposed technology choices
 
 | Layer | Candidate | Rationale / constraint |
@@ -134,13 +194,37 @@ Trust boundaries: public internet to authenticated API; identity and tenant-poli
 
 Stack choices are candidates, not evidence of existing resources. Provider selection and architecture decisions remain subject to KAN-79/80, KAN-82 and KAN-100. No paid infrastructure before founder approval.
 
+## Deployment profiles
+
+| Configuration | Production | Demo | Showcase | Local |
+|---|---|---|---|---|
+| Purpose | Full commercial target design | Live technical demonstration | Persistent portfolio walkthrough | Development and verification |
+| Lifecycle | Documented; not provisioned | Create before an authorised run; destroy afterwards with separate authorisation | Always available once published | Start and stop as needed |
+| Application | Shared production codebase | Same build, configuration only | Static public frontend from shared source and recorded walkthrough | Same application code and contracts |
+| Infrastructure | Full resilient architecture, approved production account structure | Same Terraform modules, single dedicated account, small sizes | No application backend or database | Docker Compose; no AWS required by default |
+| Data | Future authorised customer data only after commercial readiness | Synthetic organisations and invoices only | Public synthetic content only | Synthetic fixtures only |
+| AI | AWS Bedrock, model/region pending | Same intended Bedrock integration and controls, bounded usage | Clearly labelled recording; no live AI service | Offline fixtures in test harness only; live Bedrock exercised in authorised demo |
+| Security | Mandatory baseline | Same mandatory baseline | Public content only, no protected functionality, credentials or customer data; HTTPS and secure publishing | Same applicable baseline with real authentication/MFA and local equivalents; managed AWS controls not proven locally |
+| Accepted limitations | Production design not yet implemented or verified | Lower throughput, resilience and account-level separation — see below | No interactive secure application or live verification | Cannot validate cloud-managed protections or real model behaviour offline |
+
+### Demo configuration differences and accepted risk
+
+| Change from production | Reason | Residual risk / required safeguard |
+|---|---|---|
+| Single dedicated AWS account instead of full production account topology | Lower setup overhead and on-demand provisioning | Reduced account-level blast-radius separation; retain separate least-privilege roles, tenant boundaries, controlled audit access and distinct state; approve residual risk for the run |
+| Smaller compute and database capacity, reduced replica/standby count where supported | Short-lived, low-concurrency synthetic workload | Lower capacity, availability and recovery performance; keep encryption, private networking, monitoring, backup/restore controls and tenant isolation; document untested production resilience |
+| Bounded storage, concurrency, AI consumption and runtime | Predictable demonstration scope and spending | Lower performance and duration; do not relax MFA, authorisation, audit, encryption, data protection or alerting |
+| Destroy demo estate following explicit authorisation | Avoid ongoing demo infrastructure costs | Preserve approved redacted verification evidence and logs per retention policy; separate teardown approval and residual-resource checks required |
+
+Only configuration differences are permitted; no profile-specific code path may weaken security. If a demo cannot maintain a required security control, it must not be deployed. Production is never created as a side effect of demo operations. Showcase and local are not alternate production architectures: the former publishes only public content from the common frontend; the latter runs the common application with local service equivalents. No fake authentication or simulated success on a live route. Local fixture model responses belong in the test harness and must not be represented as real Bedrock results.
+
 ## Detailed-level designs (DLDs)
 
 Each DLD is a proposed component contract, not an implementation claim. Refine it into acceptance criteria, data flows, error handling and tests before development.
 
 | Design ID | Component / Jira trace | Proposed design and behaviour | Verification |
 |---|---|---|---|
-| DLD-001 | Authentication — KAN-16 | Managed identity or approved library; validate token signature, issuer, audience and expiry; recover securely; rate-limit failed logins; redact logs | Invalid/expired tokens denied, login and recovery tests, MFA policy review |
+| DLD-001 | Authentication — KAN-16 | Managed identity or approved library; validate token signature, issuer, audience and expiry; recover securely; rate-limit failed logins; redact logs | Invalid/expired tokens denied, login and recovery tests, enforced MFA and invalid/missing-factor tests |
 | DLD-002 | RBAC — KAN-17, KAN-21 | Default-deny role/permission map; staff routes require explicit staff permission; check object and action at service boundary; deny privilege escalation | Role matrix and forbidden action tests |
 | DLD-003 | Tenant isolation — KAN-18, KAN-19 | Resolve tenant from trusted membership; scope every query/cache/job/document/retrieval operation; tenant-aware unique/FK constraints and row policies where applicable; reject unknown tenant | Two-tenant negative tests at every boundary; no cross-tenant results |
 | DLD-004 | Invoice and fraud management — KAN-22, FR-006/019/020 | Validate supplier, currency, amount and invoice reference; check duplicates within a tenant; compare against approved supplier details; flag with reason; maintain status and history | Synthetic normal/duplicate/changed-bank cases; no cross-tenant matching |
@@ -148,10 +232,11 @@ Each DLD is a proposed component contract, not an implementation claim. Refine i
 | DLD-006 | Document storage — KAN-22 | Private bucket; server-generated tenant-scoped object keys; validate size/type, quarantine until checks complete; authorise short-lived access; fail closed | Malicious/invalid uploads, guessed keys and cross-tenant download tests |
 | DLD-007 | REST API — KAN-23 | Versioned endpoints; schemas, auth and scopes; enforce tenant filtering; bounded pagination, rate limits, idempotency and non-revealing errors | Contract tests, broken object-level authorisation and abuse tests |
 | DLD-008 | AI assistant — KAN-24, KAN-25 | Authorise before retrieval; only tenant-scoped minimum context; treat documents as untrusted; redact sensitive fields; validate output; answer with evidence/uncertainty; no payment/write tools | Injection, fabricated answers, tenant leakage and model timeout tests |
-| DLD-009 | Cloud and IaC — KAN-26, KAN-27 | Separate dev/test/prod; private resources, TLS, KMS, least-privilege IAM, secret manager, budget and teardown; no live deployment until approved | IaC scans, policy review, budget/restore/failure tests |
+| DLD-009 | Cloud and IaC — KAN-26, KAN-27 | Shared production/demo modules with isolated accounts/state as applicable and profile-specific configuration; private resources, TLS, KMS, least-privilege IAM, secret manager, budget and teardown; no live deployment or destruction without separate run-specific approval | IaC scans, policy review, budget/restore/failure tests |
 | DLD-010 | CI/CD — KAN-28, KAN-29 | Scoped PRs, protected branches, least-privilege workflows, pinned dependencies/actions, automated tests/scans, SBOM and evidence; block policy violations | Known test finding blocks release; rollback proof |
 | DLD-011 | Monitoring — KAN-30 | Structured audit events with timestamp, action, result, correlation ID and appropriate pseudonymous actor/tenant IDs; avoid invoice bodies, tokens and bank details; alert on denied access and anomalies | Event schema, log redaction and alert simulation |
 | DLD-012 | QA and recovery — KAN-19, KAN-31, KAN-95, KAN-98 | Trace tests to FR/NFR; synthetic fixtures; negative paths and regression; validate backup/recovery and rollback; document residual risks | Reproducible evidence, relevant specialist review and human release gate |
+| DLD-013 | Deployment profiles and security parity — KAN-14, KAN-26–29, KAN-95; NFR-001/002/012/017/021/022/024 | One production design/codebase and common cloud modules; capacity and account configuration only; static project showcase; local equivalents; enforce identical applicable security requirements and record capacity/resilience limitations | Profile policy checks; cross-tenant and MFA tests; isolated state and plan review; document cloud-only tests and absence of unauthorised resources |
 
 ### Proposed structured and unstructured data model
 
@@ -367,11 +452,26 @@ Jira is the live backlog and workflow system. The tables below are a documentati
 3. Refine architecture, DLDs, data flows and threat models (KAN-14/15, KAN-93).
 4. Establish local synthetic test fixtures, secure CI/CD and tenant/auth foundations.
 5. Implement invoice workflows, API and AI assistant incrementally, verifying tenant isolation at each boundary.
-6. Release only after documented verification, risk decisions and human approval.
+6. Release only after documented verification, risk decisions and run-specific human approval. Keep production documented and unprovisioned; demo only on demand.
 
 ## Security, testing and quality gates
 
 Security is continuous from discovery through operation, not a final-stage add-on.
+
+### Mandatory security parity
+
+| Control | Production | Demo | Local / applicable application behaviour |
+|---|---|---|---|
+| Authentication and MFA | Required | Required | Required; real identity/MFA, no bypass |
+| Authorisation and independent approval | Required | Required | Required |
+| Tenant separation across data, files, caches and AI | Required | Required | Required |
+| Encryption in transit and at rest | Required | Required | Required; local equivalents, encrypted persistent storage and trusted TLS |
+| Least privilege and secrets management | Required | Required | Required; scoped runtime access, no committed secrets |
+| Redacted audit events and security monitoring | Required | Required | Required; verify equivalent event and alert behaviour where applicable |
+| Read-only authorised AI retrieval and output validation | Required | Required | Required when exercised; offline fixture tests are not managed-model assurance |
+| Automated security gates | Required | Required | Required for applicable tests |
+
+Showcase publishes only public static content and a redacted recording, uses secure publication/HTTPS and never collects credentials, exposes protected APIs or stores private records. It is not an exemption for a running protected application. The actual local identity provider and encryption/monitoring equivalents must be approved and verified before calling local ready; no new technology selection is implied. Compare cloud plans against the same invariant policies, run positive/negative MFA and object authorisation tests with both synthetic tenants and reject any weakened configuration. Evidence for local tests must be distinguished from the live demo's AWS evidence. No “if demo: skip security”, test tokens on protected endpoints, trust of caller-supplied tenant IDs, disabled logging, public storage, or hard-coded secrets.
 
 ```mermaid
 flowchart LR
@@ -390,7 +490,7 @@ flowchart LR
 | Security concern | Proposed control | Required evidence before release |
 |---|---|---|
 | Cross-tenant data exposure | Server-side membership and object authorisation, tenant-scoped DB/storage/retrieval/cache, deny by default | Negative tests using two synthetic tenants; zero unauthorised disclosure in tested scenarios |
-| Broken access control | Explicit permissions, independent approver, separate staff portal, MFA policy | Role/action matrix, access denied tests, no self-approval |
+| Broken access control | Explicit permissions, independent approver, separate staff portal, enforced MFA | Role/action matrix, access denied and MFA enforcement tests, no self-approval |
 | Fraud and false positives | Tenant-specific duplicate and supplier-change flags with evidence, human decision | Synthetic fraud and benign test cases; accuracy criteria approved |
 | Prompt injection and data leakage | Untrusted document handling, scoped retrieval, read-only tools, minimal redacted context, output validation | Adversarial prompts and documents; no unauthorised retrieval or write action |
 | File handling | Private storage, validation, scanning/quarantine and bounded access | Invalid files rejected; no unauthorised object access |
@@ -424,7 +524,7 @@ Project 2 has separate stages; all are unverified pending its source materials. 
 |---|---|---|
 | Domain scope | FinTech invoice-fraud concept; reconcile generic Jira workflow requirements | Founder — KAN-79/80 |
 | Product RBAC | Four proposed roles, separation of duties | Product/CTO/Founder — KAN-17, 80 |
-| Architecture | Local-first modular service, proposed stack and tenant partitioning | CTO/Architect recommendation; approved decision process — KAN-14, 82 |
+| Architecture | Production-first modular design; local development and authorised on-demand demo; shared architecture, code and security baseline | CTO/Architect recommendation; approved decision process — KAN-14, 82 |
 | AI provider | AWS Bedrock in initial brief; model/region/cost/data terms not approved | KAN-100 and Founder |
 | Data retention and compliance | Synthetic data only during development; privacy and retention policy unresolved | GRC — KAN-86 |
 | Release and engineering policy | Proposed controls; branch rules and quantitative release criteria not verified | CTO/DevSecOps — KAN-81, 88, 90, 101 |
@@ -439,7 +539,7 @@ Project 2 has separate stages; all are unverified pending its source materials. 
 | Fraud flag errors or inappropriate approvals | Human review, verified supplier changes, independent approval | Product Manager / Software Engineer |
 | Sensitive data in logs or repo | Synthetic data, redaction, secret scanning and private storage | GRC / DevSecOps |
 | Scope creep or duplicated work | Reconcile existing Jira baseline before implementation | Product Manager |
-| Unexpected cloud/model costs | Local-first, budget alerts, approval and teardown | Cloud Security Engineer |
+| Unexpected cloud/model costs | Free local development, on-demand demo, budget alerts, run-specific approval and teardown | Cloud Security Engineer |
 | Unverified controls / premature claims | Evidence-based gates and human release decision | QA / CTO |
 
 ### Next milestone

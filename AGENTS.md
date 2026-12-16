@@ -1,7 +1,23 @@
 # SecureFlow AI — Codex operating instructions
 
+**Document version:** 1.1 (16 December 2026)
+
+**Change history**
+- v1.0 — 16 December 2026: Consolidated Codex operating baseline (commit `54cb8a8`).
+- v1.1 — 16 December 2026: Added owner-approved production-first/on-demand rule, shared profile design, mandatory security parity and run-specific approval.
+
 ## Product scope
 Preserve the [README](README.md)'s security-first multi-tenant FinTech objective: invoice fraud detection, suspicious payment identification and financial data protection. Jira KAN also describes a multi-tenant AI workflow platform. Reconcile these descriptions through KAN-79/80 before implementing product features. Do not silently expand scope. AWS Bedrock is named in README; Jira allows evaluating Azure AI Foundry as well; obtain approval before selecting or changing providers.
+
+## Operating rule — Design for Production, Deploy on Demand
+
+- Preserve the existing architecture, codebase, product scope and documentation structure; make the smallest authorised changes, not rewrites or technology swaps. No technology replacement without the owner's explicit instruction.
+- Design all HLDs, DLDs, decisions and implementation for the full production target. Production remains documented, not deployed. Production and demo use the same application artefacts and reusable Terraform modules with isolated state and configuration-only differences. Demo uses one dedicated account and small capacity; risk and limits must be documented.
+- Showcase is public static frontend content from the same project and a recorded walkthrough, with no live protected application, credentials or tenant data. Local is the same application using free, locally configured service equivalents; offline model fixtures are confined to testing, not represented as live AI.
+- Never weaken authentication/MFA, authorisation, tenant separation, encryption, audit logging, least privilege, secret handling or secure AI pathways for any runtime profile. No environment-specific bypasses. If parity cannot be verified, stop and report; local tests cannot attest AWS-managed controls.
+- Never provision, deploy, modify or destroy cloud resources without explicit owner approval for that exact run and action. A deployment approval is not teardown approval. Verify identity, account, region, state, cost and plan scope first; no unattended destruction or production deployment. Document evidence, residual costs, and post-teardown checks.
+- Protect all existing FR, NFR, DLD, ADR and Jira IDs; append new identifiers at the end. Use small scoped pull requests and increment the relevant document version with a dated change-history line; verify the resulting files and do not duplicate documents.
+- Intended portfolio description, once supported by evidence: “Designed for production, built by me, deployed on demand for demonstration.” Use British English and report actual implementation and test status.
 
 ## Workflow
 - Use Jira project KAN at https://swcloud93.atlassian.net. Work only on explicitly authorised tickets with agreed acceptance criteria, dependencies and role.
