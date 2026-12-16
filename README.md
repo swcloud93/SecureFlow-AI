@@ -2,11 +2,12 @@
 
 **Security-first invoice management, fraud-risk detection and AI-assisted financial workflows**
 
-**Document version:** 1.1 (16 December 2026)
+**Document version:** 1.2 (16 December 2026)
 
 **Change history**
 - v1.0 — 16 December 2026: Consolidated company, requirements, roles and HLD/DLD baseline (commit `54cb8a8`).
 - v1.1 — 16 December 2026: Owner-approved production-first operating rule, deployment profiles, production deployment view and security parity; no feature or technology changes.
+- v1.2 — 16 December 2026: Added ADRs, shared infrastructure implementation plan, per-profile cost management and demonstration/teardown runbook. Documentation only.
 
 > **Project status:** Requirements and governance in progress. Architecture and detailed designs below are proposed, not deployed or verified. This repository contains the planning baseline for the core SecureFlow AI platform; approval of this documentation does not constitute approval to implement features, spend money or deploy.
 
@@ -17,6 +18,8 @@
 - [Company roles and accountability](#company-roles-and-accountability)
 - [High-level design (HLD)](#high-level-design-hld)
 - [Deployment profiles](#deployment-profiles)
+- [Reusable infrastructure and cost management](#reusable-infrastructure-and-cost-management)
+- [Demonstration runbook](#demonstration-runbook)
 - [Detailed-level designs (DLDs)](#detailed-level-designs-dlds)
 - [Requirements register](#requirements-register)
 - [Jira delivery plan](#jira-delivery-plan)
@@ -217,6 +220,92 @@ Stack choices are candidates, not evidence of existing resources. Provider selec
 | Destroy demo estate following explicit authorisation | Avoid ongoing demo infrastructure costs | Preserve approved redacted verification evidence and logs per retention policy; separate teardown approval and residual-resource checks required |
 
 Only configuration differences are permitted; no profile-specific code path may weaken security. If a demo cannot maintain a required security control, it must not be deployed. Production is never created as a side effect of demo operations. Showcase and local are not alternate production architectures: the former publishes only public content from the common frontend; the latter runs the common application with local service equivalents. No fake authentication or simulated success on a live route. Local fixture model responses belong in the test harness and must not be represented as real Bedrock results.
+
+## Reusable infrastructure and cost management
+
+### Shared infrastructure plan
+
+Future implementation, subject to the existing KAN-14/15, KAN-26/27, KAN-79/80 and relevant ADR gates. This is a proposed directory layout, not a claim that these files or resources exist. Do not create infrastructure or scripts as part of this documentation update.
+
+```text
+infra/
+├── main.tf
+├── variables.tf
+├── outputs.tf
+├── modules/
+│   ├── networking/
+│   ├── compute/
+│   ├── database/
+│   ├── identity/
+│   ├── storage/
+│   ├── security/
+│   └── monitoring/
+└── environments/
+    ├── production.tfvars
+    └── demo.tfvars
+```
+
+| Configuration boundary | Proposed behaviour |
+|---|---|
+| Root and modules | Both AWS profiles use the same Terraform root/module contracts and version-pinned references; production-oriented secure defaults. No duplicate infrastructure or demo-specific application branches. |
+| Per-profile settings | Only non-sensitive capacity, availability, account/region, naming, usage and runtime settings vary; validate profile/account/region explicitly. Security invariant flags cannot be switched off. |
+| State and credentials | Separate protected, encrypted and access-controlled state per deployment/profile; lock state and restrict credentials to the intended account and role. Never reuse production state or credentials for a demo. Do not create a state backend or account without authorisation. |
+| Version control | Existing .gitignore excludes all tfvars; a future narrow exception for the two reviewed non-sensitive profile files is required. Keep actual secrets, state, override files and sensitive plan artefacts out of Git. Do not store credentials in profile files; use approved secret handling and least-privilege credentials. |
+| Local | Docker Compose starts the shared application with equivalent local services and synthetics; real MFA and security enforcement remain required; no cloud spend by default. |
+| Showcase | Build only the public frontend and approved static assets from the same source, without protected routes or credentials. Use a separately authorised static publication process; never expose the private API or present fixtures as live functionality. |
+
+### Cost by profile (planning targets, not current prices)
+
+| Profile | Budget / cost position | Estimation basis |
+|---|---|---|
+| Production | £0 for unprovisioned production infrastructure; projected monthly running cost TBD before any deployment decision | Model full resilient design for 730 hours/month, compute and database replicas, storage/backups, ingress/egress, identity, key and secret use, security monitoring, logs and expected Bedrock tokens |
+| Demo | Target no more than £15 per approved run and £30 per month; actual costs not quoted or approved | Same cloud modules at minimal sizes, time from provisioning through confirmed teardown, bounded AI requests, storage/net transfer/logging, billing minima and any retained resources |
+| Showcase | Target £0/month; optional hosting, video bandwidth or domain costs require separate approval | Static public portfolio hosting and redacted recorded walkthrough; no application backend |
+| Local | Target £0 additional cloud spend | Laptop and local software; no default AWS access or paid model calls; hardware/electricity not included |
+
+The proposed spending targets are planning controls, not guaranteed caps or permission to purchase. Before each demo, obtain a dated line-item estimate in GBP (record original currency, exchange-rate assumption, applicable tax, region, model, sizes, runtime, storage, data transfer and logging), including residual charges after teardown. Use the [AWS Pricing Calculator](https://calculator.aws/) and approved provider pricing. Do not assume credits or temporary free tiers. Production sizing and model are unresolved, so no invented production monthly price. If the demo estimate exceeds the agreed budget, reduce only non-security capacity or duration, seek approval or use the recorded fallback; never disable controls to save money.
+
+### Budget controls and tagging — KAN-27
+
+- Set account/profile and, where available, activated cost-allocation-tag budgets and alerts at 50%, 80% and 100% of the agreed budget before an approved demo. Confirm billing-access permission, delivery recipient and an alert test; alerts may arrive after costs accrue and are not hard spending caps ([AWS Budgets documentation](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html)).
+- Apply inherited tags to taggable resources: `Project=SecureFlow-AI`, `Environment=production|demo`, `Owner=<approved-owner>`, `ManagedBy=Terraform`, `DemoRunId=<unique-run-id>` and `Expiry=<UTC-time>` where applicable. Use approved non-sensitive owner identifiers; expiry is a review reminder, not unattended deletion authority. Activate the chosen cost-allocation tag keys with approved billing access and verify tagging coverage.
+- Bound billable runtime, concurrency, AI requests/tokens, document sizes and data-transfer usage. Record provisioning and destruction timestamps. Audit unexpected resources and charges; if spend rises, stop new activity and request any necessary run-specific action. Do not automatically delete resources.
+- Costs may persist for retained backups, logs, keys, state backends, domains, security services or other billing artefacts; track each deliberately and obtain approval for its retention or disposal. No resources are created or cost controls activated by this documentation.
+
+## Demonstration runbook
+
+**Design-only runbook** — KAN-27/31/95/101. No cloud action is authorised by this file; the owner must approve each specific deployment and each separate teardown. Production remains unprovisioned. The public portfolio describes the finished implementation as intended, not as a currently deployed service.
+
+| Phase | Procedure | Verification / gate |
+|---|---|---|
+| Pre-flight | Identify demo run ID, duration, Git commit, intended AWS account/region, dedicated role, state, configuration, service quotas/model access, cost estimate and budget alerts; review version-pinned artefacts, CI/test/scan reports and Terraform plan | Plan only the demo estate; current scoped credentials; synthetic fixtures; no blocking findings; no production resources in plan |
+| Owner approval | Present intended runtime, estimated cost, profile differences and residual risks and exact apply plan; obtain explicit go for this run | Recorded owner approval for the deployment, not blanket cloud or teardown permission |
+| Provision | Apply the reviewed demo plan using the same production modules and build; seed two synthetic organisations and test users with separate roles | Record resource IDs/tags and outputs; no sensitive output in public repo; verify private storage/data paths and security policy |
+| Smoke test | Check HTTPS and service health, valid MFA and rejection without MFA, authorised roles, rejected self-approval, cross-tenant API/object/retrieval denial, database persistence, private document access, actual Bedrock answer and redacted audit/alert visibility | Record pass/fail with test evidence; any failed security or live functionality check blocks demonstration |
+| Live walkthrough | Show public site, secure login and customer workspace; upload synthetic invoice, duplicate/changed supplier flags, tenant-scoped Bedrock explanation, independent approver's simulated decision; show organisation B denied access to A, separate staff portal and actual CI/CD/security gates and audit trail | Verify no actual payment, sensitive data or unapproved privilege; distinguish actual behaviour from design slides |
+| Fallback | If pre-flight or smoke test fails, do not bypass controls; use a clearly labelled recorded successful walkthrough and design diagrams, or show design-only material until a successful recording exists | Redact accounts, tokens, personal details and identifying invoice data; include recorded date/build and label not live; no recording claimed before actual evidence |
+| Teardown approval | Stop demo traffic, save approved redacted verification evidence and identify any retention obligations; review destruction plan, scoped run/state/account/region, retained resources and projected residual charges | Obtain separate explicit owner approval for this exact destruction run |
+| Teardown | Use the reviewed one-command wrapper below only after approval; restrict to that run's resources and isolated state | Reconcile inventory, failed operations, persistent logs/backups/security services/state and expected charges. Preserve approved evidence and records; report anything not removed. |
+
+### Live script (target 8–10 minutes)
+
+1. **Architecture and security (1 minute):** explain the full production HLD and the smaller demo configuration; shared code and controls.
+2. **Customer workflow (2 minutes):** log in with MFA as organisation A's finance member and create a synthetic invoice; display duplicate and suspicious supplier-detail signals.
+3. **AI and approval (2 minutes):** obtain a real scoped Bedrock explanation; switch to an authorised independent approver for a simulated approval or rejection; show self-approval denied.
+4. **Isolation and operations (2 minutes):** show organisation B denied access to A's invoice, document, API and AI retrieval; verify separate staff portal and redacted audit event.
+5. **DevSecOps evidence (1–3 minutes):** show actual GitHub Actions gate results, IaC/scan evidence and monitoring, ending with the cost and controlled-teardown plan.
+
+Demo-ready recording is a future deliverable: capture this script only after a successful authorised demo with verified controls. The always-on showcase may use GitHub Pages as a candidate for a non-commercial static project portfolio, subject to its usage policy; it is not for hosting the commercial SaaS or login. No publication is authorised by this documentation.
+
+### One-command controlled demo teardown (future PowerShell interface)
+
+Proposed entry point, **not yet created or runnable**:
+
+```powershell
+.\scripts\Destroy-Demo.ps1 -RunId <approved-demo-run-id>
+```
+
+The future wrapper must refuse production state, wrong account/region/profile, mismatched run IDs/tags, out-of-scope resources, missing approval or changed plans. Verify the caller, isolated state and exact reviewed destroy plan; require explicit operator confirmation of the approved run without auto-approve. Apply only the reviewed plan, not an account-wide deletion. Treat retention exclusions and non-Terraform resources separately; never silently delete logs, shared infrastructure or backups beyond the authorised scope. Export approved redacted evidence, confirm resource inventory against the plan and check billing after refresh. Report all survivors and any recurring charges. No unattended expiry-triggered destruction.
 
 ## Detailed-level designs (DLDs)
 
@@ -530,6 +619,34 @@ Project 2 has separate stages; all are unverified pending its source materials. 
 | Release and engineering policy | Proposed controls; branch rules and quantitative release criteria not verified | CTO/DevSecOps — KAN-81, 88, 90, 101 |
 | Second project | Independent scope unknown | Retrieve original materials before planning |
 
+### Architecture Decision Records (ADRs)
+
+The original decision register above remains; these numbered records add individual rationale, alternatives, implications and status under KAN-82. ADR-001 records the owner-approved operating rule; all technology/provider decisions retain their prior candidate status. No technology swaps or service provisioning are authorised. Add future service decisions at the end without renumbering; an unselected service cannot be provisioned without its own ADR and the relevant approval.
+
+| ADR | Decision / service | Rationale | Alternatives and trade-offs | Status / trace |
+|---|---|---|---|---|
+| ADR-001 | Design for production, deploy on demand | Full production design and realistic evidence without permanent demo estate | Always-on application costs more; demo-specific architecture diverges and reduces assurance; on-demand setup and teardown require discipline | Operating rule approved; KAN-14/26/27/82 |
+| ADR-002 | React / TypeScript | Typed, maintainable shared public/customer/staff UI | Alternate frontend frameworks; separate frontend build and secure API integration required | Proposed; KAN-14/20/21 |
+| ADR-003 | Python / FastAPI | Typed API contracts, modular backend and AI ecosystem | Other application frameworks; requires careful schema, auth and worker management | Proposed; KAN-14/23 |
+| ADR-004 | Amazon Cognito or approved established authentication library | Managed or established secure identity and MFA, avoiding custom cryptography | Local compatibility, provider terms and managed features require verification; no insecure local bypass | Open; KAN-16/17/100 |
+| ADR-005 | PostgreSQL / managed Amazon RDS candidate | Relational constraints and tenant-aware structured data | Self-managed database versus managed availability and backup costs; tenant policies still application responsibility | Proposed; KAN-18/22/98 |
+| ADR-006 | Amazon S3 (private) | Scalable encrypted unstructured document storage and scoped access | Database blobs/local compatible storage; object lifecycle and private access require controls | Proposed; KAN-22 |
+| ADR-007 | AWS Bedrock | Managed model integration matches original product brief | Other providers only if explicitly authorised; model, region, token cost, privacy and evaluation unresolved | Proposed; KAN-24/25/94/100 |
+| ADR-008 | Terraform | Repeatable shared modules and profile configuration | Manual provisioning or other IaC; protects state and requires plan review | Proposed; KAN-26/27 |
+| ADR-009 | Docker Compose | Reproducible local development without default AWS costs | Manual setup; cannot prove cloud-managed controls locally | Proposed; KAN-26 |
+| ADR-010 | GitHub Actions | Repository-native CI/CD, traceable gates | Alternative CI platforms; secure permissions, pinned actions and workflow costs require review | Proposed; KAN-28/29/90 |
+| ADR-011 | Amazon CloudWatch | Centralised logs, metrics and alerts | Alternate monitoring; retention, redaction and ingestion cost require planning | Proposed; KAN-30 |
+| ADR-012 | Amazon GuardDuty | Cloud threat detection candidate | Manual or third-party detection; coverage, account and cost assessment needed | Proposed; KAN-30/96 |
+| ADR-013 | AWS Security Hub | Consolidated security findings candidate | Independent findings review; aggregation and service costs require assessment | Proposed; KAN-30/96 |
+| ADR-014 | AWS KMS | Managed encryption key control and policy separation | Service-managed keys or other approved key handling; permissions, lifecycle and costs require review | Proposed; KAN-26, NFR-001 |
+| ADR-015 | AWS Secrets Manager | Scoped runtime credential management | Other approved secret store; rotation, access and cost require review | Proposed; KAN-26/91 |
+| ADR-016 | CodeQL | Static analysis integrated with GitHub | Other SAST engines; languages, rule coverage and policy gate calibration matter | Proposed; KAN-28/29 |
+| ADR-017 | Trivy | Container and IaC vulnerability scanning | Separate scanning tools; tune coverage, maintain current vulnerability database and evidence | Proposed; KAN-28/29 |
+| ADR-018 | Gitleaks | Detect credentials before merge | Other secret scanners; false positives and rotation response need handling | Proposed; KAN-91 |
+| ADR-019 | Dependency checks and SBOM | Verify dependency integrity and record software supply-chain inventory | Tool selection remains open; no new dependency scanner selected; validate coverage and policy gates | Open; KAN-28/29, NFR-014 |
+| ADR-020 | Static portfolio hosting (GitHub Pages candidate) | Always-on public showcase without running the private application | Other approved static host; hosting policy, public assets and sanitised video; no production SaaS or live credentials | Open; separate publication approval |
+| ADR-021 | Production ingress, compute and networking | Resilient public TLS entry, private workload and database boundaries, controlled egress | Exact AWS services/sizing not selected; review regional cost, availability and least privilege before adding services | Open; KAN-14/15/26/99 |
+
 ### Initial risk register
 
 | Risk | Proposed mitigation | Responsible role |
@@ -541,6 +658,8 @@ Project 2 has separate stages; all are unverified pending its source materials. 
 | Scope creep or duplicated work | Reconcile existing Jira baseline before implementation | Product Manager |
 | Unexpected cloud/model costs | Free local development, on-demand demo, budget alerts, run-specific approval and teardown | Cloud Security Engineer |
 | Unverified controls / premature claims | Evidence-based gates and human release decision | QA / CTO |
+| Reduced demo availability and account separation | Explicit per-run risk review; shared security controls; never claim production resilience from demo evidence | Solutions Architect / Cloud Security Engineer |
+| Incomplete teardown and residual charges | Isolated state, per-run tags, reviewed destroy plan, owner approval and post-teardown inventory/billing checks | Cloud Security Engineer |
 
 ### Next milestone
 
