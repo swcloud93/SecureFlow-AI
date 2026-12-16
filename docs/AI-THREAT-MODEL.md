@@ -1,13 +1,17 @@
 # SecureFlow AI - AI Threat Model
 
-**Document version:** 1.2 (16 December 2026)
+**Document version:** 1.3 (16 December 2026)
 
 **Change history**
 - v1.0 - 16 December 2026: Owner-approved AI design and Option B delivery gate, OWASP 2025 / MITRE ATLAS threat scenarios and traceable security requirements. Design only.
 - v1.1 - 16 December 2026: Updated link to the canonical project handbook.
 - v1.2 (16 December 2026): Standardised terminology and presentation; preserved all AI trust-boundary flows in a table and linked canonical diagrams. No changes to threats, controls, requirements or verification gates.
 
+- v1.3 (16 December 2026): Link architecture v2 classified AI paths, regional model candidates and threat-model handover (ADR-034 to ADR-037); existing threat IDs and mitigations unchanged.
+
 **Status:** Proposed verification design, not an executed assessment or penetration test. Scope: Project 1, fictional company, synthetic data. No exposed or provisioned AI service. See the [project design](PROJECT.md) and [requirements](REQUIREMENTS.md).
+
+Current design: [v2 AI DFD and risk mapping](architecture/v2/DFD.md#ai-assistant-risk-mapping), [editable AI flow](architecture/v2/diagrams/drawio/dfd-v2-006.drawio), [trust crossings](architecture/v2/TRUST-BOUNDARIES.md) and [AI-first handover](architecture/v2/THREAT-MODEL-HANDOVER.md).
 
 ## Assets, entry points and trust boundaries
 
