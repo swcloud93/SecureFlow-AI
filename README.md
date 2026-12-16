@@ -2,12 +2,13 @@
 
 **Security-first invoice management, fraud-risk detection and AI-assisted financial workflows**
 
-**Document version:** 1.2 (16 December 2026)
+**Document version:** 1.3 (16 December 2026)
 
 **Change history**
 - v1.0 — 16 December 2026: Consolidated company, requirements, roles and HLD/DLD baseline (commit `54cb8a8`).
 - v1.1 — 16 December 2026: Owner-approved production-first operating rule, deployment profiles, production deployment view and security parity; no feature or technology changes.
 - v1.2 — 16 December 2026: Added ADRs, shared infrastructure implementation plan, per-profile cost management and demonstration/teardown runbook. Documentation only.
+- v1.3 — 16 December 2026: Owner-approved workload-led technology decisions ADR-022–030; ECS/Fargate selected for design, Kinesis deferred. Public ticket references retain IDs without private workspace URLs.
 
 > **Project status:** Requirements and governance in progress. Architecture and detailed designs below are proposed, not deployed or verified. This repository contains the planning baseline for the core SecureFlow AI platform; approval of this documentation does not constitute approval to implement features, spend money or deploy.
 
@@ -185,17 +186,24 @@ Production requires private application and data resources, TLS at approved boun
 | Layer | Candidate | Rationale / constraint |
 |---|---|---|
 | Frontend | React / TypeScript | Public site, customer workspace and separately routed staff portal |
+| Ingress / TLS | Application Load Balancer / AWS Certificate Manager | Public HTTPS termination and routing to the private workload; ADR-029/030 |
+| Container workload | Amazon ECS on AWS Fargate | One container orchestrator for long-lived APIs and chat service; ADR-022 |
+| Image registry | Amazon ECR | Scan and deploy approved immutable image artefacts; ADR-023 |
+| Event-driven processing | AWS Lambda | Bounded document-validation and indexing work triggered by events, not a second API platform; ADR-024 |
+| Asynchronous work | Amazon SQS | Decoupled jobs, retry handling, idempotency and dead-letter queue; ADR-025 |
+| Streaming | Kinesis deferred | No justified high-volume streaming requirement; ADR-026 |
 | Backend | Python / FastAPI | Modular REST service with validation, authorisation and typed contracts |
 | Identity | Amazon Cognito or approved established authentication library | Validate identity design and MFA requirements; no custom cryptographic protocols |
-| Structured data | PostgreSQL; managed RDS candidate | Relational integrity, tenant-aware queries and defence-in-depth row policies |
+| Structured data | PostgreSQL; Amazon RDS for PostgreSQL design choice | Relational integrity, tenant-aware queries and defence-in-depth row policies; sizing/version pending |
+| Knowledge base | PostgreSQL with pgvector | Application-managed tenant-scoped retrieval; no separate vector platform; ADR-027 |
 | Unstructured data | Private S3; local compatible storage for development | Scoped object access, metadata validation and lifecycle policies |
-| AI | AWS Bedrock | Original product intent; model, region, provider assessment and cost approval outstanding |
+| AI | Amazon Bedrock / Bedrock Guardrails | Foundation and embedding models, input/output assessment; model, region, provider assessment and cost approval outstanding; ADR-007/028 |
 | Local development | Docker Compose | Reproducible synthetic-data environment before cloud deployment |
 | Infrastructure | Terraform | Versioned IaC, least privilege, isolated environments and cost controls |
 | Delivery | GitHub Actions; CodeQL, Trivy, Gitleaks and dependency checks | Proposed shift-left CI/CD checks with evidence and release gates |
 | Operations | CloudWatch; GuardDuty / Security Hub candidates | Proposed audit, monitoring and cloud security visibility |
 
-Stack choices are candidates, not evidence of existing resources. Provider selection and architecture decisions remain subject to KAN-79/80, KAN-82 and KAN-100. No paid infrastructure before founder approval.
+Owner-approved workload-led design decisions are recorded in ADR-022–030. Previously open decisions (including identity, exact model, region, versions, sizing, cost and data terms) stay open; no service is implemented. No redundant platform: ECS/Fargate is the sole cloud container orchestrator, Lambda handles bounded events, SQS handles queues and PostgreSQL handles relational and vector data with separate roles/schemas. Kinesis is intentionally excluded pending measured need. Scope and acceptance remain subject to KAN-79/80, KAN-82 and KAN-100. No paid infrastructure before founder approval.
 
 ## Deployment profiles
 
@@ -393,29 +401,29 @@ All entries below are proposed pending KAN-79/80 scope and acceptance criteria r
 
 | ID | Requirement | Responsible role | Jira record |
 |---|---|---|---|
-| FR-001 | User registration and authentication | role-software-engineer | [KAN-32](https://swcloud93.atlassian.net/browse/KAN-32) |
-| FR-002 | Role-based access control | role-software-engineer | [KAN-33](https://swcloud93.atlassian.net/browse/KAN-33) |
-| FR-003 | User dashboard | role-software-engineer | [KAN-34](https://swcloud93.atlassian.net/browse/KAN-34) |
-| FR-004 | AI-powered application functionality | role-ai-engineer | [KAN-35](https://swcloud93.atlassian.net/browse/KAN-35) |
-| FR-005 | Input and output validation | role-software-engineer | [KAN-36](https://swcloud93.atlassian.net/browse/KAN-36) |
-| FR-006 | Security risk identification | role-ai-security | [KAN-37](https://swcloud93.atlassian.net/browse/KAN-37) |
-| FR-007 | Vulnerability reporting | role-software-engineer | [KAN-38](https://swcloud93.atlassian.net/browse/KAN-38) |
-| FR-008 | Security notifications and alerts | role-software-engineer | [KAN-39](https://swcloud93.atlassian.net/browse/KAN-39) |
-| FR-009 | User activity and audit logging | role-software-engineer | [KAN-40](https://swcloud93.atlassian.net/browse/KAN-40) |
-| FR-010 | Administrative controls | role-software-engineer | [KAN-41](https://swcloud93.atlassian.net/browse/KAN-41) |
-| FR-011 | Secure data management | role-software-engineer | [KAN-42](https://swcloud93.atlassian.net/browse/KAN-42) |
-| FR-012 | Security report generation | role-software-engineer | [KAN-43](https://swcloud93.atlassian.net/browse/KAN-43) |
-| FR-013 | External API integrations | role-software-engineer | [KAN-44](https://swcloud93.atlassian.net/browse/KAN-44) |
-| FR-014 | Security incident reporting | role-secops | [KAN-45](https://swcloud93.atlassian.net/browse/KAN-45) |
-| FR-015 | User data deletion and management | role-software-engineer | [KAN-46](https://swcloud93.atlassian.net/browse/KAN-46) |
-| FR-016 | Public company website | role-software-engineer | [KAN-47](https://swcloud93.atlassian.net/browse/KAN-47) |
-| FR-017 | Customer organisation management | role-software-engineer | [KAN-48](https://swcloud93.atlassian.net/browse/KAN-48) |
-| FR-018 | Multi-tenant customer workspaces | role-software-engineer | [KAN-49](https://swcloud93.atlassian.net/browse/KAN-49) |
-| FR-019 | Structured workflow data management | role-software-engineer | [KAN-50](https://swcloud93.atlassian.net/browse/KAN-50) |
-| FR-020 | Document upload, storage and retrieval | role-software-engineer | [KAN-51](https://swcloud93.atlassian.net/browse/KAN-51) |
-| FR-021 | AI-assisted document retrieval | role-ai-engineer | [KAN-52](https://swcloud93.atlassian.net/browse/KAN-52) |
-| FR-022 | Versioned REST API | role-software-engineer | [KAN-53](https://swcloud93.atlassian.net/browse/KAN-53) |
-| FR-023 | Account recovery | role-software-engineer | [KAN-54](https://swcloud93.atlassian.net/browse/KAN-54) |
+| FR-001 | User registration and authentication | role-software-engineer | KAN-32 |
+| FR-002 | Role-based access control | role-software-engineer | KAN-33 |
+| FR-003 | User dashboard | role-software-engineer | KAN-34 |
+| FR-004 | AI-powered application functionality | role-ai-engineer | KAN-35 |
+| FR-005 | Input and output validation | role-software-engineer | KAN-36 |
+| FR-006 | Security risk identification | role-ai-security | KAN-37 |
+| FR-007 | Vulnerability reporting | role-software-engineer | KAN-38 |
+| FR-008 | Security notifications and alerts | role-software-engineer | KAN-39 |
+| FR-009 | User activity and audit logging | role-software-engineer | KAN-40 |
+| FR-010 | Administrative controls | role-software-engineer | KAN-41 |
+| FR-011 | Secure data management | role-software-engineer | KAN-42 |
+| FR-012 | Security report generation | role-software-engineer | KAN-43 |
+| FR-013 | External API integrations | role-software-engineer | KAN-44 |
+| FR-014 | Security incident reporting | role-secops | KAN-45 |
+| FR-015 | User data deletion and management | role-software-engineer | KAN-46 |
+| FR-016 | Public company website | role-software-engineer | KAN-47 |
+| FR-017 | Customer organisation management | role-software-engineer | KAN-48 |
+| FR-018 | Multi-tenant customer workspaces | role-software-engineer | KAN-49 |
+| FR-019 | Structured workflow data management | role-software-engineer | KAN-50 |
+| FR-020 | Document upload, storage and retrieval | role-software-engineer | KAN-51 |
+| FR-021 | AI-assisted document retrieval | role-ai-engineer | KAN-52 |
+| FR-022 | Versioned REST API | role-software-engineer | KAN-53 |
+| FR-023 | Account recovery | role-software-engineer | KAN-54 |
 
 </details>
 
@@ -424,30 +432,30 @@ All entries below are proposed pending KAN-79/80 scope and acceptance criteria r
 
 | ID | Requirement | Responsible role | Jira record |
 |---|---|---|---|
-| NFR-001 | Encryption in transit and at rest | role-cloud-security | [KAN-55](https://swcloud93.atlassian.net/browse/KAN-55) |
-| NFR-002 | Least privilege and secure access | role-cloud-security | [KAN-56](https://swcloud93.atlassian.net/browse/KAN-56) |
-| NFR-003 | Prompt injection protection | role-ai-security | [KAN-57](https://swcloud93.atlassian.net/browse/KAN-57) |
-| NFR-004 | Sensitive data leakage prevention | role-ai-security | [KAN-58](https://swcloud93.atlassian.net/browse/KAN-58) |
-| NFR-005 | Human oversight of high-risk AI actions | role-grc | [KAN-59](https://swcloud93.atlassian.net/browse/KAN-59) |
-| NFR-006 | Acceptable application response times | role-solutions-architect | [KAN-60](https://swcloud93.atlassian.net/browse/KAN-60) |
-| NFR-007 | Support increasing user demand | role-solutions-architect | [KAN-61](https://swcloud93.atlassian.net/browse/KAN-61) |
-| NFR-008 | Service availability targets | role-cloud-security | [KAN-62](https://swcloud93.atlassian.net/browse/KAN-62) |
-| NFR-009 | Graceful handling of system failures | role-software-engineer | [KAN-63](https://swcloud93.atlassian.net/browse/KAN-63) |
-| NFR-010 | Applicable regulatory and privacy obligations | role-grc | [KAN-64](https://swcloud93.atlassian.net/browse/KAN-64) |
-| NFR-011 | Modular, documented and testable code | role-cto | [KAN-65](https://swcloud93.atlassian.net/browse/KAN-65) |
-| NFR-012 | Centralised logging, metrics and monitoring | role-secops | [KAN-66](https://swcloud93.atlassian.net/browse/KAN-66) |
-| NFR-013 | Backup and disaster recovery | role-cloud-security | [KAN-67](https://swcloud93.atlassian.net/browse/KAN-67) |
-| NFR-014 | Dependency and software integrity verification | role-devsecops | [KAN-68](https://swcloud93.atlassian.net/browse/KAN-68) |
-| NFR-015 | Accessible and intuitive user experience | role-product-manager | [KAN-69](https://swcloud93.atlassian.net/browse/KAN-69) |
-| NFR-016 | Traceability of engineering and security decisions | role-grc | [KAN-70](https://swcloud93.atlassian.net/browse/KAN-70) |
-| NFR-017 | Mandatory security verification before releases | role-devsecops | [KAN-71](https://swcloud93.atlassian.net/browse/KAN-71) |
-| NFR-018 | Ongoing vulnerability detection and remediation | role-secops | [KAN-72](https://swcloud93.atlassian.net/browse/KAN-72) |
-| NFR-019 | AI accuracy and output reliability | role-ai-engineer | [KAN-73](https://swcloud93.atlassian.net/browse/KAN-73) |
-| NFR-020 | Secure use of Codex and AI-generated code | role-devsecops | [KAN-74](https://swcloud93.atlassian.net/browse/KAN-74) |
-| NFR-021 | Infrastructure and AI consumption cost efficiency | role-cto | [KAN-75](https://swcloud93.atlassian.net/browse/KAN-75) |
-| NFR-022 | Mandatory multi-tenant data isolation | role-solutions-architect | [KAN-76](https://swcloud93.atlassian.net/browse/KAN-76) |
-| NFR-023 | Incident detection and response targets | role-secops | [KAN-77](https://swcloud93.atlassian.net/browse/KAN-77) |
-| NFR-024 | Security verification against threat scenarios | role-qa | [KAN-78](https://swcloud93.atlassian.net/browse/KAN-78) |
+| NFR-001 | Encryption in transit and at rest | role-cloud-security | KAN-55 |
+| NFR-002 | Least privilege and secure access | role-cloud-security | KAN-56 |
+| NFR-003 | Prompt injection protection | role-ai-security | KAN-57 |
+| NFR-004 | Sensitive data leakage prevention | role-ai-security | KAN-58 |
+| NFR-005 | Human oversight of high-risk AI actions | role-grc | KAN-59 |
+| NFR-006 | Acceptable application response times | role-solutions-architect | KAN-60 |
+| NFR-007 | Support increasing user demand | role-solutions-architect | KAN-61 |
+| NFR-008 | Service availability targets | role-cloud-security | KAN-62 |
+| NFR-009 | Graceful handling of system failures | role-software-engineer | KAN-63 |
+| NFR-010 | Applicable regulatory and privacy obligations | role-grc | KAN-64 |
+| NFR-011 | Modular, documented and testable code | role-cto | KAN-65 |
+| NFR-012 | Centralised logging, metrics and monitoring | role-secops | KAN-66 |
+| NFR-013 | Backup and disaster recovery | role-cloud-security | KAN-67 |
+| NFR-014 | Dependency and software integrity verification | role-devsecops | KAN-68 |
+| NFR-015 | Accessible and intuitive user experience | role-product-manager | KAN-69 |
+| NFR-016 | Traceability of engineering and security decisions | role-grc | KAN-70 |
+| NFR-017 | Mandatory security verification before releases | role-devsecops | KAN-71 |
+| NFR-018 | Ongoing vulnerability detection and remediation | role-secops | KAN-72 |
+| NFR-019 | AI accuracy and output reliability | role-ai-engineer | KAN-73 |
+| NFR-020 | Secure use of Codex and AI-generated code | role-devsecops | KAN-74 |
+| NFR-021 | Infrastructure and AI consumption cost efficiency | role-cto | KAN-75 |
+| NFR-022 | Mandatory multi-tenant data isolation | role-solutions-architect | KAN-76 |
+| NFR-023 | Incident detection and response targets | role-secops | KAN-77 |
+| NFR-024 | Security verification against threat scenarios | role-qa | KAN-78 |
 
 </details>
 
@@ -464,15 +472,15 @@ Jira is the live backlog and workflow system. The tables below are a documentati
 
 | Jira | Deliverable | Primary responsible role | Depends on / gate |
 |---|---|---|---|
-| [KAN-4](https://swcloud93.atlassian.net/browse/KAN-4) | Product foundation and requirements | Product Manager | 79, 80 |
-| [KAN-5](https://swcloud93.atlassian.net/browse/KAN-5) | Authentication and RBAC | Software Engineer | 14, 15 |
-| [KAN-6](https://swcloud93.atlassian.net/browse/KAN-6) | Multi-tenant isolation | Solutions Architect | 79, 80; 14, 15 |
-| [KAN-7](https://swcloud93.atlassian.net/browse/KAN-7) | Public website, customer workspace and admin portal | Software Engineer | 5, 6 |
-| [KAN-8](https://swcloud93.atlassian.net/browse/KAN-8) | Structured data, documents and API | Software Engineer | 6 |
-| [KAN-9](https://swcloud93.atlassian.net/browse/KAN-9) | AI assistant integration | AI Engineer | 8, 25, 100 |
-| [KAN-10](https://swcloud93.atlassian.net/browse/KAN-10) | Cloud infrastructure and IaC | Cloud Security Engineer | 14, 15, 27 |
-| [KAN-11](https://swcloud93.atlassian.net/browse/KAN-11) | DevSecOps and supply chain | DevSecOps Engineer | 81, 88 |
-| [KAN-12](https://swcloud93.atlassian.net/browse/KAN-12) | Monitoring and operational readiness | SecOps Engineer | 11, 30, 31 |
+| KAN-4 | Product foundation and requirements | Product Manager | 79, 80 |
+| KAN-5 | Authentication and RBAC | Software Engineer | 14, 15 |
+| KAN-6 | Multi-tenant isolation | Solutions Architect | 79, 80; 14, 15 |
+| KAN-7 | Public website, customer workspace and admin portal | Software Engineer | 5, 6 |
+| KAN-8 | Structured data, documents and API | Software Engineer | 6 |
+| KAN-9 | AI assistant integration | AI Engineer | 8, 25, 100 |
+| KAN-10 | Cloud infrastructure and IaC | Cloud Security Engineer | 14, 15, 27 |
+| KAN-11 | DevSecOps and supply chain | DevSecOps Engineer | 81, 88 |
+| KAN-12 | Monitoring and operational readiness | SecOps Engineer | 11, 30, 31 |
 
 </details>
 
@@ -481,25 +489,25 @@ Jira is the live backlog and workflow system. The tables below are a documentati
 
 | Jira | Deliverable | Primary responsible role | Depends on / gate |
 |---|---|---|---|
-| [KAN-13](https://swcloud93.atlassian.net/browse/KAN-13) | Define MVP, personas and acceptance criteria | Product Manager | 79, 80 |
-| [KAN-14](https://swcloud93.atlassian.net/browse/KAN-14) | HLD, architecture and data-flow diagram | Solutions Architect | 13 |
-| [KAN-15](https://swcloud93.atlassian.net/browse/KAN-15) | STRIDE threat model and trust boundaries | Solutions Architect | 14 |
-| [KAN-16](https://swcloud93.atlassian.net/browse/KAN-16) | Registration, login and account recovery | Software Engineer | 14, 15 |
-| [KAN-17](https://swcloud93.atlassian.net/browse/KAN-17) | Product roles and server-side authorisation | Software Engineer | 16 |
-| [KAN-18](https://swcloud93.atlassian.net/browse/KAN-18) | Tenant model and access policies | Software Engineer | 14, 17 |
-| [KAN-19](https://swcloud93.atlassian.net/browse/KAN-19) | Cross-tenant negative tests | QA Engineer | 17, 18, 22, 23, 25 |
-| [KAN-20](https://swcloud93.atlassian.net/browse/KAN-20) | Public site and customer workspace | Software Engineer | 16, 17 |
-| [KAN-21](https://swcloud93.atlassian.net/browse/KAN-21) | Separate staff admin portal | Software Engineer | 17, 18 |
-| [KAN-22](https://swcloud93.atlassian.net/browse/KAN-22) | Relational schema and private document storage | Software Engineer | 18 |
-| [KAN-23](https://swcloud93.atlassian.net/browse/KAN-23) | Versioned REST API | Software Engineer | 17, 18, 22 |
-| [KAN-24](https://swcloud93.atlassian.net/browse/KAN-24) | Managed AI assistant integration | AI Engineer | 22, 25, 100 |
-| [KAN-25](https://swcloud93.atlassian.net/browse/KAN-25) | Secure prompts, retrieval and output handling | AI Security Engineer | 15, 18, 89 |
-| [KAN-26](https://swcloud93.atlassian.net/browse/KAN-26) | Terraform and least-privilege cloud environment | Cloud Security Engineer | 14, 15, 27 |
-| [KAN-27](https://swcloud93.atlassian.net/browse/KAN-27) | Budgets, alerts and teardown plan | Cloud Security Engineer | Founder spending approval |
-| [KAN-28](https://swcloud93.atlassian.net/browse/KAN-28) | GitHub Actions quality and security pipeline | DevSecOps Engineer | 81, 88, 90 |
-| [KAN-29](https://swcloud93.atlassian.net/browse/KAN-29) | Security gates and SBOM | DevSecOps Engineer | 28 |
-| [KAN-30](https://swcloud93.atlassian.net/browse/KAN-30) | Audit logs, monitoring and alerts | SecOps Engineer | 15, 26 |
-| [KAN-31](https://swcloud93.atlassian.net/browse/KAN-31) | Release validation and incident exercise | QA Engineer | 19, 29, 30, 95, 97 |
+| KAN-13 | Define MVP, personas and acceptance criteria | Product Manager | 79, 80 |
+| KAN-14 | HLD, architecture and data-flow diagram | Solutions Architect | 13 |
+| KAN-15 | STRIDE threat model and trust boundaries | Solutions Architect | 14 |
+| KAN-16 | Registration, login and account recovery | Software Engineer | 14, 15 |
+| KAN-17 | Product roles and server-side authorisation | Software Engineer | 16 |
+| KAN-18 | Tenant model and access policies | Software Engineer | 14, 17 |
+| KAN-19 | Cross-tenant negative tests | QA Engineer | 17, 18, 22, 23, 25 |
+| KAN-20 | Public site and customer workspace | Software Engineer | 16, 17 |
+| KAN-21 | Separate staff admin portal | Software Engineer | 17, 18 |
+| KAN-22 | Relational schema and private document storage | Software Engineer | 18 |
+| KAN-23 | Versioned REST API | Software Engineer | 17, 18, 22 |
+| KAN-24 | Managed AI assistant integration | AI Engineer | 22, 25, 100 |
+| KAN-25 | Secure prompts, retrieval and output handling | AI Security Engineer | 15, 18, 89 |
+| KAN-26 | Terraform and least-privilege cloud environment | Cloud Security Engineer | 14, 15, 27 |
+| KAN-27 | Budgets, alerts and teardown plan | Cloud Security Engineer | Founder spending approval |
+| KAN-28 | GitHub Actions quality and security pipeline | DevSecOps Engineer | 81, 88, 90 |
+| KAN-29 | Security gates and SBOM | DevSecOps Engineer | 28 |
+| KAN-30 | Audit logs, monitoring and alerts | SecOps Engineer | 15, 26 |
+| KAN-31 | Release validation and incident exercise | QA Engineer | 19, 29, 30, 95, 97 |
 
 </details>
 
@@ -508,29 +516,29 @@ Jira is the live backlog and workflow system. The tables below are a documentati
 
 | Jira | Deliverable | Primary responsible role | Depends on / gate |
 |---|---|---|---|
-| [KAN-79](https://swcloud93.atlassian.net/browse/KAN-79) | Approve product vision and MVP scope | Founder / CEO | Human approval |
-| [KAN-80](https://swcloud93.atlassian.net/browse/KAN-80) | Approve FR/NFR and measurable acceptance criteria | Founder / CEO | 79 |
-| [KAN-81](https://swcloud93.atlassian.net/browse/KAN-81) | Technical standards | CTO | 79 |
-| [KAN-82](https://swcloud93.atlassian.net/browse/KAN-82) | Architecture decision process | CTO | 81 |
-| [KAN-83](https://swcloud93.atlassian.net/browse/KAN-83) | Formal RACI | Product Manager | 79 |
-| [KAN-84](https://swcloud93.atlassian.net/browse/KAN-84) | Information security policies | GRC Lead | 79 |
-| [KAN-85](https://swcloud93.atlassian.net/browse/KAN-85) | Risk register | GRC Lead | 15, 84 |
-| [KAN-86](https://swcloud93.atlassian.net/browse/KAN-86) | Privacy and data protection | GRC Lead | 79, 84 |
-| [KAN-87](https://swcloud93.atlassian.net/browse/KAN-87) | AI governance | GRC Lead | 79, 86 |
-| [KAN-88](https://swcloud93.atlassian.net/browse/KAN-88) | Codex permissions and boundaries | CTO | 81, 84 |
-| [KAN-89](https://swcloud93.atlassian.net/browse/KAN-89) | Secure AI development standards | AI Security Engineer | 87, 88 |
-| [KAN-90](https://swcloud93.atlassian.net/browse/KAN-90) | GitHub branch protection | DevSecOps Engineer | 81, 88 |
-| [KAN-91](https://swcloud93.atlassian.net/browse/KAN-91) | Secret scanning | DevSecOps Engineer | 28 |
-| [KAN-92](https://swcloud93.atlassian.net/browse/KAN-92) | DAST in authorised environments | DevSecOps Engineer | 28, deployed test environment |
-| [KAN-93](https://swcloud93.atlassian.net/browse/KAN-93) | AI threat model | AI Security Engineer | 15, 89 |
-| [KAN-94](https://swcloud93.atlassian.net/browse/KAN-94) | AI accuracy and safety evaluation | AI Engineer | 24, 25, 93 |
-| [KAN-95](https://swcloud93.atlassian.net/browse/KAN-95) | FR/NFR verification plan | QA Engineer | 80, 15 |
-| [KAN-96](https://swcloud93.atlassian.net/browse/KAN-96) | Vulnerability management | SecOps Engineer | 29, 30 |
-| [KAN-97](https://swcloud93.atlassian.net/browse/KAN-97) | Incident response playbook | SecOps Engineer | 85, 30 |
-| [KAN-98](https://swcloud93.atlassian.net/browse/KAN-98) | Backup/restore and recovery objectives | Cloud Security Engineer | 80, 26 |
-| [KAN-99](https://swcloud93.atlassian.net/browse/KAN-99) | Measurable performance and availability targets | Solutions Architect | 80 |
-| [KAN-100](https://swcloud93.atlassian.net/browse/KAN-100) | Third-party/provider evaluation | GRC Lead | 79, 86, 87 |
-| [KAN-101](https://swcloud93.atlassian.net/browse/KAN-101) | Production readiness approval pack | CTO | 31, 94–99; human approval |
+| KAN-79 | Approve product vision and MVP scope | Founder / CEO | Human approval |
+| KAN-80 | Approve FR/NFR and measurable acceptance criteria | Founder / CEO | 79 |
+| KAN-81 | Technical standards | CTO | 79 |
+| KAN-82 | Architecture decision process | CTO | 81 |
+| KAN-83 | Formal RACI | Product Manager | 79 |
+| KAN-84 | Information security policies | GRC Lead | 79 |
+| KAN-85 | Risk register | GRC Lead | 15, 84 |
+| KAN-86 | Privacy and data protection | GRC Lead | 79, 84 |
+| KAN-87 | AI governance | GRC Lead | 79, 86 |
+| KAN-88 | Codex permissions and boundaries | CTO | 81, 84 |
+| KAN-89 | Secure AI development standards | AI Security Engineer | 87, 88 |
+| KAN-90 | GitHub branch protection | DevSecOps Engineer | 81, 88 |
+| KAN-91 | Secret scanning | DevSecOps Engineer | 28 |
+| KAN-92 | DAST in authorised environments | DevSecOps Engineer | 28, deployed test environment |
+| KAN-93 | AI threat model | AI Security Engineer | 15, 89 |
+| KAN-94 | AI accuracy and safety evaluation | AI Engineer | 24, 25, 93 |
+| KAN-95 | FR/NFR verification plan | QA Engineer | 80, 15 |
+| KAN-96 | Vulnerability management | SecOps Engineer | 29, 30 |
+| KAN-97 | Incident response playbook | SecOps Engineer | 85, 30 |
+| KAN-98 | Backup/restore and recovery objectives | Cloud Security Engineer | 80, 26 |
+| KAN-99 | Measurable performance and availability targets | Solutions Architect | 80 |
+| KAN-100 | Third-party/provider evaluation | GRC Lead | 79, 86, 87 |
+| KAN-101 | Production readiness approval pack | CTO | 31, 94–99; human approval |
 
 </details>
 
@@ -645,7 +653,16 @@ The original decision register above remains; these numbered records add individ
 | ADR-018 | Gitleaks | Detect credentials before merge | Other secret scanners; false positives and rotation response need handling | Proposed; KAN-91 |
 | ADR-019 | Dependency checks and SBOM | Verify dependency integrity and record software supply-chain inventory | Tool selection remains open; no new dependency scanner selected; validate coverage and policy gates | Open; KAN-28/29, NFR-014 |
 | ADR-020 | Static portfolio hosting (GitHub Pages candidate) | Always-on public showcase without running the private application | Other approved static host; hosting policy, public assets and sanitised video; no production SaaS or live credentials | Open; separate publication approval |
-| ADR-021 | Production ingress, compute and networking | Resilient public TLS entry, private workload and database boundaries, controlled egress | Exact AWS services/sizing not selected; review regional cost, availability and least privilege before adding services | Open; KAN-14/15/26/99 |
+| ADR-021 | Production ingress, compute and networking | Resilient public TLS entry, private workload and database boundaries, controlled egress | Service decisions refined by ADR-022/029/030; detailed network boundaries, egress and availability sizing remain open | Partially resolved by appended ADRs; KAN-14/15/26/99 |
+| ADR-022 | ECS on Fargate | Long-running FastAPI and chat workloads need container scheduling and elastic capacity, not Kubernetes-specific interfaces | Choose ECS/Fargate over EKS or self-managed compute; fewer orchestration duties, AWS coupling and task sizing/cost constraints; no parallel EKS. | Design approved; KAN-14/26; NFR-007/008/021 |
+| ADR-023 | Amazon ECR | Registry for verified immutable container images | Choose ECR over public registries for scoped push/pull and artifact provenance; registry access and vulnerability evidence must be managed. | Design approved; KAN-28/29; NFR-014/017 |
+| ADR-024 | AWS Lambda | Short-lived document event processing should not occupy synchronous API capacity | Choose Lambda over a permanently running worker for bounded jobs; execution limits, idempotency, retries and scoped IAM required; escalate jobs exceeding limits through an ADR. | Design approved; KAN-22/26; FR-020, NFR-009 |
+| ADR-025 | Amazon SQS | Burst uploads and external dependency failures need asynchronous decoupling | Choose SQS over synchronous blocking or a stream; at-least-once delivery requires idempotent consumers, bounded retries and DLQ review. | Design approved; KAN-22/26; FR-020, NFR-007/009 |
+| ADR-026 | Defer Amazon Kinesis | No measured high-volume ordered ingestion or replay demand exists | Use SQS for asynchronous tasks now; reconsider a stream only when throughput/replay/fan-out requirements and cost justify a new decision; no Kinesis resource. | Deferral approved; NFR-007/021 |
+| ADR-027 | Application-managed PostgreSQL/pgvector knowledge base | Existing structured store can hold separately permissioned embeddings and tenant metadata for controlled retrieval | Choose PostgreSQL/pgvector over a separate vector database or managed KB requiring extra infrastructure; application owns ingestion, filtered retrieval, indexing and performance; exact extension/database versions and latency validation pending. | Design approved; KAN-22/24/25; FR-021, NFR-022 |
+| ADR-028 | Amazon Bedrock Guardrails | Assess user prompts and model replies for policy/sensitive content | Choose managed guardrails over custom-only filtering; must still validate untrusted retrieved content and enforce authorisation outside model. Fail closed on unavailable checks; false positives and cost to evaluate. | Design approved; KAN-25/93; NFR-003/004 |
+| ADR-029 | Application Load Balancer | HTTPS traffic routing to private API/container workloads | Choose ALB over exposing tasks or additional API gateway platform; restrict routing, health checks, TLS and private workload access; domain and costs pending. | Design approved; KAN-14/26; FR-022, NFR-008 |
+| ADR-030 | AWS Certificate Manager | Manage certificates for HTTPS ingress | Choose ACM over manual certificate handling; domain validation, renewal and end-to-end TLS design require verification. | Design approved; KAN-26; NFR-001 |
 
 ### Initial risk register
 
