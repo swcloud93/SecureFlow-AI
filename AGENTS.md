@@ -1,11 +1,12 @@
 # SecureFlow AI — Codex operating instructions
 
-**Document version:** 1.2 (16 December 2026)
+**Document version:** 1.3 (16 December 2026)
 
 **Change history**
 - v1.0 — 16 December 2026: Consolidated Codex operating baseline (commit `54cb8a8`).
 - v1.1 — 16 December 2026: Added owner-approved production-first/on-demand rule, shared profile design, mandatory security parity and run-specific approval.
 - v1.2 — 16 December 2026: Workload-led technology decisions and public-reference hygiene.
+- v1.3 — 16 December 2026: AI security design, Option B secure-core verification gate and threat model reference.
 
 ## Product scope
 Preserve the [README](README.md)'s security-first multi-tenant FinTech objective: invoice fraud detection, suspicious payment identification and financial data protection. Jira KAN also describes a multi-tenant AI workflow platform. Reconcile these descriptions through KAN-79/80 before implementing product features. Do not silently expand scope. AWS Bedrock is named in README; Jira allows evaluating Azure AI Foundry as well; obtain approval before selecting or changing providers.
@@ -23,6 +24,10 @@ Preserve the [README](README.md)'s security-first multi-tenant FinTech objective
 ## Workload-led architecture
 - One platform per kind of workload; ECS/Fargate for long-running containers, Lambda for bounded events, SQS for asynchronous jobs, PostgreSQL with pgvector for relational/vector data. EKS and Kinesis are not part of this design; no speculative service. Record every choice with context, options, decision, consequences and requirement ID in the next available ADR. Preserve already-working components unless an approved ADR establishes a genuine need for change.
 - Do not publish internal hostnames, personal data or credentials; retain Jira keys without private site links. Do not rewrite Git history without separate approval.
+
+## AI assistant — Option B
+- Design the AI zone now; implement chatbot only after verified core MFA/authentication, RBAC and object authorisation, two-tenant isolation, secure document/data retrieval foundations and redacted audit logging. Owner approves the next implementation step. Read [AI threat model](docs/AI-THREAT-MODEL.md) and FR-024–026 / NFR-025–034.
+- Verified token and trusted membership establish caller/tenant context; never use prompt claims. Server-enforced tenant filtering and authorised result checks, approved knowledge ingestion, allowlisted caller-scoped read-only tools, input/output guardrails, independently assess retrieved content, treat model output as untrusted, log redacted interactions and meter usage. Fail closed; no real payment or write actions; no model credentials or bypasses. Verify against OWASP LLM Top 10 and MITRE ATLAS scenarios with synthetic fixtures.
 
 ## Workflow
 - Use Jira project KAN. Work only on explicitly authorised tickets with agreed acceptance criteria, dependencies and role.
