@@ -1,9 +1,11 @@
-# SecureFlow AI — AI Threat Model
+# SecureFlow AI - AI Threat Model
 
-**Document version:** 1.1 (16 December 2026)
+**Document version:** 1.2 (16 December 2026)
 
-**Change history:** v1.0 — 16 December 2026: Owner-approved AI design and Option B delivery gate, OWASP 2025 / MITRE ATLAS threat scenarios and traceable security requirements. Design only.
-- v1.1 — 16 December 2026: Updated link to the canonical project handbook.
+**Change history**
+- v1.0 - 16 December 2026: Owner-approved AI design and Option B delivery gate, OWASP 2025 / MITRE ATLAS threat scenarios and traceable security requirements. Design only.
+- v1.1 - 16 December 2026: Updated link to the canonical project handbook.
+- v1.2 (16 December 2026): Standardised terminology and presentation; preserved all AI trust-boundary flows in a table and linked canonical diagrams. No changes to threats, controls, requirements or verification gates.
 
 **Status:** Proposed verification design, not an executed assessment or penetration test. Scope: Project 1, fictional company, synthetic data. No exposed or provisioned AI service. See the [project design](PROJECT.md) and [requirements](REQUIREMENTS.md).
 
@@ -11,43 +13,31 @@
 
 | Asset | Trust boundary / exposure |
 |---|---|
-| Verified token, tenant membership, role and session | Untrusted browser/API → server-verified identity and object policy |
-| Invoice documents, embeddings, source references, history | Data zone → scoped retrieval in a distinct AI zone |
-| Foundation/embedding models, guardrail configuration | Application AI zone → managed Bedrock service via least privilege |
-| Read-only tool calls | Model suggestion → validated server-side allowlist, trusted caller context and tenant/object authorisation |
-| Redacted conversation logs and security outcomes | AI/application zone → restricted operations boundary |
+| Verified token, tenant membership, role and session | Untrusted browser/API to server-verified identity and object policy |
+| Invoice documents, embeddings, source references, history | Data zone to scoped retrieval in a distinct AI zone |
+| Foundation/embedding models, guardrail configuration | Application AI zone to managed Bedrock service via least privilege |
+| Read-only tool calls | Model suggestion to validated server-side allowlist, trusted caller context and tenant/object authorisation |
+| Redacted conversation logs and security outcomes | AI/application zone to restricted operations boundary |
 | Approved model/dependency artefacts and costs | Supply chain / billing boundary; pinned versions and consumption controls |
 
 Primary adversaries: authenticated but unauthorised tenant user, malicious uploaded document author, compromised supplier/document or dependency and abusive automated caller. Entry points include chat input, documents and ingestion, model/tool responses, session APIs, external dependencies and rate/usage limits. Trust no user-provided tenant ID, prompt, retrieved instruction or model output.
 
 ## Required AI flow
 
-```mermaid
-%%{init: {"theme":"base","themeVariables":{"primaryColor":"#e8f0fe","primaryTextColor":"#172033","primaryBorderColor":"#64748b","lineColor":"#64748b","textColor":"#334155","secondaryColor":"#e0f2fe","tertiaryColor":"#f1f5f9","clusterBkg":"#f8fafc","clusterBorder":"#b91c1c","titleColor":"#334155","edgeLabelBackground":"#f8fafc","fontFamily":"Arial","fontSize":"14px","actorBkg":"#e8f0fe","actorBorder":"#64748b","actorTextColor":"#172033","actorLineColor":"#64748b","signalColor":"#475569","signalTextColor":"#172033","labelBoxBkgColor":"#e2e8f0","labelBoxBorderColor":"#64748b","labelTextColor":"#172033","loopTextColor":"#172033","noteBkgColor":"#fef3c7","noteTextColor":"#172033","noteBorderColor":"#b45309"}}}%%
-flowchart TD
-    PERSON["Authenticated chat user"] --> AUTH["Verify token, MFA, membership"]
-    AUTH --> CHAT
-    subgraph AI["AI trust boundary — least privilege"]
-        CHAT["Chat service / server tenant context"] --> INPUT["Input guardrails and validation"]
-        INPUT --> RET["Tenant scoped retrieval"]
-        INPUT --> TOOL["Read-only tool allowlist"]
-        RET --> CHECK["Verify returned tenant / source"]
-        TOOL --> CHECK
-        CHECK --> MODEL["Bedrock model"]
-        MODEL --> OUT["Output checks and guardrails"]
-    end
-    subgraph DATA["Data trust boundary"]
-        KB[("PostgreSQL / pgvector")]
-        RECORDS[("Authorised invoice records")]
-    end
-    RET --> KB
-    TOOL --> RECORDS
-    OUT --> RESPONSE["Safe answer or generic refusal"]
-    CHAT --> AUD["Restricted redacted conversation audit"]
-    OUT --> AUD
-    style AI fill:#eff6ff,stroke:#b91c1c,stroke-width:2px,stroke-dasharray:6 4,color:#172033
-    style DATA fill:#f8fafc,stroke:#b91c1c,stroke-width:2px,stroke-dasharray:6 4,color:#172033
-```
+See the canonical [AI assistant refusal sequence](../README.md#ai-assistant-refuses-cross-tenant-prompt-injection) and [production architecture](../README.md#architecture). The full AI data flow is specified below.
+
+| Boundary | Source | Destination and purpose |
+|---|---|---|
+| Identity | Authenticated chat user | Verify token, MFA and membership |
+| Identity and AI | Verified caller context | Chat service establishes server-side tenant context |
+| AI | Chat service | Input guardrails and validation |
+| AI | Validated input | Tenant-scoped retrieval and allowlisted read-only tools |
+| AI and data | Tenant-scoped retrieval | PostgreSQL and pgvector knowledge store |
+| AI and data | Read-only tools | Authorised invoice records |
+| AI | Retrieval results and tool results | Verify returned tenant and source |
+| AI | Verified context | Bedrock model, then output checks and guardrails |
+| AI and application | Checked output | Safe answer or generic refusal |
+| AI and operations | Chat service and output checks | Restricted, redacted conversation audit |
 
 - Validate token signature, issuer, audience, expiry, MFA policy and active membership; establish caller and tenant solely from this verified security context. Ignore prompt-supplied tenant identity. Authorise chat session, requested action, document, object and result before retrieval or model invocation; a missing/invalid policy is a refusal.
 - Quarantine uploaded documents; validate and authorise before embedding or indexing. Use server-assigned tenant/document metadata, least-privilege ingestion role, restricted chat read role and database-enforced tenant policy where supported. Validate returned chunks against authorised source records; invalidate stale/deleted/unauthorised documents. No global search fallback. Treat retrieved text, metadata and citations as untrusted.
@@ -77,6 +67,6 @@ Reference: [OWASP Top 10 for LLM Applications (2025)](https://genai.owasp.org/ll
 
 Model errors, undetected semantic attacks, poisoned but plausible sources, service availability, shared demo account risk and cost remain possible. Guardrails are defence in depth, never proof of complete attack resistance. AI threat model and requirements must be reviewed by the relevant logical roles, with exact measurable test thresholds and run authorisation.
 
-Option B is approved: no AI feature implementation before secure core authentication, MFA, role/object authorisation, two-tenant separation, document retrieval foundations and audit have been verified. Then confirm scope/requirements, model/region and cost, perform synthetic adversarial tests, document findings and obtain owner approval for any actual demonstration. No customer data, live payment execution or claimed penetration test.
+Option B is approved: no AI feature implementation before secure core authentication, MFA, role/object authorisation, two-tenant separation, document retrieval foundations and audit have been verified. Then confirm scope/requirements, model/region and cost, perform synthetic adversarial tests, document findings and obtain owner approval for any actual demonstration. No tenant data, live payment execution or claimed penetration test.
 
 Sources for design: [Bedrock Guardrails independent assessment](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-use-independent-api.html), [Bedrock retrieval limitation](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-test-retrieve.html), [RDS PostgreSQL extensions](https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/postgresql-extensions.html).
