@@ -2,13 +2,14 @@
 
 **Security-first invoice management, fraud-risk detection and AI-assisted financial workflows**
 
-**Document version:** 1.3 (16 December 2026)
+**Document version:** 1.4 (16 December 2026)
 
 **Change history**
 - v1.0 — 16 December 2026: Consolidated company, requirements, roles and HLD/DLD baseline (commit `54cb8a8`).
 - v1.1 — 16 December 2026: Owner-approved production-first operating rule, deployment profiles, production deployment view and security parity; no feature or technology changes.
 - v1.2 — 16 December 2026: Added ADRs, shared infrastructure implementation plan, per-profile cost management and demonstration/teardown runbook. Documentation only.
 - v1.3 — 16 December 2026: Owner-approved workload-led technology decisions ADR-022–030; ECS/Fargate selected for design, Kinesis deferred. Public ticket references retain IDs without private workspace URLs.
+- v1.4 — 16 December 2026: Owner-approved Option B, AI trust boundary and OWASP/ATLAS threat model; appended FR-024–026, NFR-025–034 and DLD-014–016. All are design-only.
 
 > **Project status:** Requirements and governance in progress. Architecture and detailed designs below are proposed, not deployed or verified. This repository contains the planning baseline for the core SecureFlow AI platform; approval of this documentation does not constitute approval to implement features, spend money or deploy.
 
@@ -60,7 +61,7 @@ This README describes Project 1. It does not merge the two projects or infer the
 | Fraud signals | Deterministic duplicate detection and changed supplier bank-detail flags, with reasons |
 | Approval workflow | Authorised human review, rejection or simulated approval; no real payment execution |
 | Staff administration | Separate staff portal with platform-level controls and least-privilege access |
-| AI assistant | Read-only, tenant-scoped explanations of flagged invoices using managed AWS Bedrock integration |
+| AI assistant | Read-only, tenant-scoped explanations via Amazon Bedrock; Option B: implement only after the secure core is verified |
 | Public API | Documented, versioned, internet-accessible REST API; tenant-scoped authentication and authorisation |
 | Security telemetry | Structured JSON events for login success/failure, access denied, workflow decisions and security alerts |
 
@@ -109,25 +110,53 @@ These are engineering and governance responsibilities, not application user role
 **Design status:** proposed full production architecture for review in KAN-14/15, after scope and requirement decisions. Develop the same modular application locally first; design for production from the outset and deploy on demand for an approved demonstration only. Use draw.io to formalise the approved system diagram and trust boundaries. The existing logical diagram below represents the production system's application and data flows, not a deployed environment.
 
 ```mermaid
+%%{init: {"theme":"base","themeVariables":{"primaryColor":"#e8f0fe","primaryTextColor":"#172033","primaryBorderColor":"#64748b","lineColor":"#64748b","textColor":"#334155","secondaryColor":"#e0f2fe","tertiaryColor":"#f1f5f9","clusterBkg":"#f8fafc","clusterBorder":"#b91c1c","titleColor":"#334155","edgeLabelBackground":"#f8fafc","fontFamily":"Arial","fontSize":"14px","actorBkg":"#e8f0fe","actorBorder":"#64748b","actorTextColor":"#172033","actorLineColor":"#64748b","signalColor":"#475569","signalTextColor":"#172033","labelBoxBkgColor":"#e2e8f0","labelBoxBorderColor":"#64748b","labelTextColor":"#172033","loopTextColor":"#172033","noteBkgColor":"#fef3c7","noteTextColor":"#172033","noteBorderColor":"#b45309"}}}%%
 flowchart TD
-    A["Customer organisation A"] --> SITE["Public website / customer workspace"]
-    B["Customer organisation B"] --> SITE
-    STAFF["Authorised staff"] --> ADMIN["Separate admin portal"]
-    PARTNER["Authorised API client"] --> API["Versioned REST API"]
-    SITE --> API
-    ADMIN --> API
-    API --> AUTH["Identity verification, RBAC and tenant context"]
-    AUTH --> APP["Application service: invoices, suppliers, flags, approvals"]
-    APP --> DB[("PostgreSQL: structured records")]
-    APP --> STORE[("Private S3-compatible document storage")]
-    APP --> AI["Tenant-scoped retrieval and AI gateway"]
-    AI --> DB
-    AI --> STORE
-    AI --> MODEL["AWS Bedrock: read-only risk explanation"]
-    AUTH --> AUDIT["Redacted audit events"]
-    APP --> AUDIT
-    AI --> AUDIT
-    AUDIT --> MON["Centralised logging and monitoring"]
+    U["Customer tenants A / B"] --> EDGE["Public HTTPS / ALB + ACM"]
+    STAFF["Authorised staff"] --> EDGE
+    CLI["Authorised API client"] --> EDGE
+    EDGE --> WEB["React site / workspace / staff portal"]
+    WEB --> ID["Identity provider + MFA"]
+    WEB --> API
+    EDGE --> API
+    ID --> API
+    subgraph APP["Application trust boundary"]
+        API["FastAPI: verify token, role, tenant"] --> SVC["Invoices, flags, human approvals"]
+        SVC --> Q["SQS: jobs + DLQ"]
+        Q --> L["Lambda: validate / process"]
+    end
+    subgraph DATA["Data trust boundary"]
+        DB[("RDS PostgreSQL: tenant records")]
+        S3[("Private S3: validated documents")]
+        KB[("PostgreSQL / pgvector: tenant knowledge")]
+    end
+    SVC --> DB
+    SVC --> S3
+    L --> DB
+    L --> S3
+    L --> KB
+    subgraph AI["AI trust boundary — read only"]
+        CHAT["Chat service: verified caller context"] --> IN["Input guardrails"]
+        IN --> RET["Authorised retrieval / tools"]
+        RET --> MODEL["Bedrock models"]
+        MODEL --> OUT["Output checks / guardrails"]
+        OUT --> CHAT
+    end
+    API --> CHAT
+    RET --> KB
+    RET --> DB
+    CHAT --> AUD
+    API --> AUD
+    SVC --> AUD
+    L --> AUD
+    subgraph OPS["Security operations trust boundary"]
+        AUD["Redacted audit events"]
+        AUD --> MON["CloudWatch / security findings"]
+    end
+    style APP fill:#f8fafc,stroke:#b91c1c,stroke-width:2px,stroke-dasharray:6 4,color:#172033
+    style DATA fill:#f8fafc,stroke:#b91c1c,stroke-width:2px,stroke-dasharray:6 4,color:#172033
+    style AI fill:#eff6ff,stroke:#b91c1c,stroke-width:2px,stroke-dasharray:6 4,color:#172033
+    style OPS fill:#f8fafc,stroke:#b91c1c,stroke-width:2px,stroke-dasharray:6 4,color:#172033
 ```
 
 Trust boundaries: public internet to authenticated API; identity and tenant-policy enforcement to application services; tenant partitions in data and retrieval; application-to-cloud storage and managed model; operational access to monitoring. Tenant IDs must derive from verified identity and membership, never from an untrusted request alone.
@@ -135,51 +164,67 @@ Trust boundaries: public internet to authenticated API; identity and tenant-poli
 ### Production deployment view (proposed, not deployed)
 
 ```mermaid
+%%{init: {"theme":"base","themeVariables":{"primaryColor":"#e8f0fe","primaryTextColor":"#172033","primaryBorderColor":"#64748b","lineColor":"#64748b","textColor":"#334155","secondaryColor":"#e0f2fe","tertiaryColor":"#f1f5f9","clusterBkg":"#f8fafc","clusterBorder":"#b91c1c","titleColor":"#334155","edgeLabelBackground":"#f8fafc","fontFamily":"Arial","fontSize":"14px","actorBkg":"#e8f0fe","actorBorder":"#64748b","actorTextColor":"#172033","actorLineColor":"#64748b","signalColor":"#475569","signalTextColor":"#172033","labelBoxBkgColor":"#e2e8f0","labelBoxBorderColor":"#64748b","labelTextColor":"#172033","loopTextColor":"#172033","noteBkgColor":"#fef3c7","noteTextColor":"#172033","noteBorderColor":"#b45309"}}}%%
 flowchart TD
-    CUSTOMERS["Customer organisations A and B"]
-    STAFF["Authorised staff"]
-    CLIENTS["Authorised external API clients"]
-    CUSTOMERS --> EDGE
-    STAFF --> EDGE
-    CLIENTS --> EDGE
-    subgraph WORKLOAD["Production workload account boundary — account topology pending"]
-        EDGE["Public HTTPS ingress / frontend and separate staff portal"]
-        ID["Identity provider — enforced MFA"]
-        EDGE --> ID
-        EDGE --> AUTH["API — verified identity, RBAC, tenant context"]
-        ID --> AUTH
-        subgraph PRIVATE["Private application and database network — resilient across availability zones"]
-            AUTH --> APP1["Application replica — zone A"]
-            AUTH --> APP2["Application replica — zone B"]
-            APP1 --> DB[("Encrypted PostgreSQL — resilient primary / standby design")]
-            APP2 --> DB
+    USERS["Customers, staff, API clients"] --> ENTRY["HTTPS ALB / ACM"]
+    subgraph WORKLOAD["Production workload account"]
+        ENTRY --> AUTH["Verified identity + MFA + RBAC"]
+        ECR["ECR approved images"] --> ECS1
+        ECR --> ECS2
+        subgraph PRIVATE["Private application network"]
+            AUTH --> ECS1["ECS Fargate — zone A"]
+            AUTH --> ECS2["ECS Fargate — zone B"]
+            ECS1 --> Q["SQS + DLQ"]
+            ECS2 --> Q
+            Q --> L["Lambda event jobs"]
         end
-        APP1 --> OBJ[("Private encrypted S3 documents")]
-        APP2 --> OBJ
-        APP1 --> AI["Authorised tenant-scoped AI gateway"]
-        APP2 --> AI
-        AI --> DB
-        AI --> OBJ
-        AI --> BEDROCK["AWS Bedrock — read-only explanations"]
-        DB --> BACKUP["Encrypted backups and recovery"]
-        OBJ --> BACKUP
-        IAM["Least-privilege IAM, managed secrets and encryption keys"] -.-> APP1
-        IAM -.-> APP2
+        subgraph DATA["Private data boundary"]
+            DB[("RDS PostgreSQL / pgvector")]
+            STORE[("Private encrypted S3")]
+            BK["Encrypted backup / recovery"]
+            DB --> BK
+            STORE --> BK
+        end
+        ECS1 --> DB
+        ECS2 --> DB
+        ECS1 --> STORE
+        ECS2 --> STORE
+        L --> DB
+        L --> STORE
+        subgraph AI["AI zone"]
+            CHAT["Chat service on ECS"] --> GUARD["Input guardrails"]
+            GUARD --> RET["Tenant retrieval / tools"]
+            RET --> MODEL["Bedrock foundation model"]
+            MODEL --> OUT["Output guardrails"]
+        end
+        ECS1 --> CHAT
+        ECS2 --> CHAT
+        RET --> DB
+        L --> KB["Authorised embedding pipeline"]
+        KB --> DB
+        KMS["KMS / Secrets Manager / IAM"] -.-> ECS1
+        KMS -.-> ECS2
+        KMS -.-> L
     end
-    subgraph OPERATIONS["Production security / operations boundary — account topology pending"]
-        LOG["Redacted central audit logs, metrics and alerts"]
-        SEC["Cloud threat detection and consolidated security findings"]
-        LOG --> SEC
-        BACKUP --> RECOVERY["Controlled restore and recovery verification"]
+    subgraph OPS["Security and operations boundary"]
+        AUD["Redacted logs / alerts"]
+        AUD --> SEC["GuardDuty / Security Hub"]
+        REST["Controlled restore verification"]
     end
-    AUTH --> LOG
-    APP1 --> LOG
-    APP2 --> LOG
-    AI --> LOG
-    DB --> LOG
+    AUTH --> AUD
+    ECS1 --> AUD
+    ECS2 --> AUD
+    L --> AUD
+    CHAT --> AUD
+    BK --> REST
+    style WORKLOAD fill:#f8fafc,stroke:#b91c1c,stroke-dasharray:6 4,color:#172033
+    style PRIVATE fill:#eff6ff,stroke:#b91c1c,stroke-dasharray:6 4,color:#172033
+    style DATA fill:#f8fafc,stroke:#b91c1c,stroke-dasharray:6 4,color:#172033
+    style AI fill:#eff6ff,stroke:#b91c1c,stroke-dasharray:6 4,color:#172033
+    style OPS fill:#f8fafc,stroke:#b91c1c,stroke-dasharray:6 4,color:#172033
 ```
 
-Production requires private application and data resources, TLS at approved boundaries, least-privilege service identities, encrypted storage and backups, central security monitoring, controlled network egress and a resilient multi-zone design. Specific ingress, compute, network, availability, account and disaster-recovery decisions remain open; this diagram expresses the full production target, not selected service SKUs or verified infrastructure. The demo uses the same cloud modules and application artefacts with capacity and account settings adjusted, not a separate architecture. RTO/RPO and capacity targets remain subject to KAN-98/99; availability differences and residual account-level risk must be accepted for the specific demo run.
+Production requires private application and data resources, TLS at approved boundaries, least-privilege service identities, encrypted storage and backups, central security monitoring, controlled network egress and a resilient multi-zone design. Detailed network, capacity, availability, account and disaster-recovery decisions remain open; ingress and compute design choices are recorded in ADR-022/029/030; this diagram expresses the full production target, not selected service SKUs or verified infrastructure. The demo uses the same cloud modules and application artefacts with capacity and account settings adjusted, not a separate architecture. RTO/RPO and capacity targets remain subject to KAN-98/99; availability differences and residual account-level risk must be accepted for the specific demo run.
 
 ### Proposed technology choices
 
@@ -335,9 +380,20 @@ Each DLD is a proposed component contract, not an implementation claim. Refine i
 | DLD-012 | QA and recovery — KAN-19, KAN-31, KAN-95, KAN-98 | Trace tests to FR/NFR; synthetic fixtures; negative paths and regression; validate backup/recovery and rollback; document residual risks | Reproducible evidence, relevant specialist review and human release gate |
 | DLD-013 | Deployment profiles and security parity — KAN-14, KAN-26–29, KAN-95; NFR-001/002/012/017/021/022/024 | One production design/codebase and common cloud modules; capacity and account configuration only; static project showcase; local equivalents; enforce identical applicable security requirements and record capacity/resilience limitations | Profile policy checks; cross-tenant and MFA tests; isolated state and plan review; document cloud-only tests and absence of unauthorised resources |
 
+| DLD-014 | Event-driven document processing — FR-026, KAN-22/26, ADR-024/025 | Authorised upload creates a tenant-bound job; private quarantine and SQS queue; bounded Lambda validation/processing; verify trusted job/document association, scan/approve before ingestion; transactional idempotency, bounded retries and DLQ; status visible only to permitted tenant | Reject forged job/tenant metadata and unvalidated file; duplicate delivery has no duplicate effect; simulate failure and authorised retry |
+| DLD-015 | AI chat service and knowledge ingestion — FR-024/025, KAN-24/25, ADR-027/028 | Chat UI and service on ECS; resolve tenant from verified token and trusted membership; embed only authorised validated documents into PostgreSQL/pgvector using server-assigned tenant and document metadata; scoped conversation and retrieval; fixed read-only tools and Bedrock model | Two-tenant chat history and vectors, document provenance, deletion/index freshness, tool and timeout tests; only after secure core verification |
+| DLD-016 | AI trust boundary, guardrails and authorisation — NFR-025–034, KAN-25/93/94/95 | Token/membership and object checks before context retrieval; guardrail input and final answer; independently assess retrieved text; validated allowlisted read-only tool requests with caller context, no model-controlled scope or write tools; treat output as untrusted, redact conversation logs, quotas and fail closed | Direct/indirect injection, cross-tenant retrieval, tool abuse, false claims, unavailable guardrails, log redaction and quota tests; record evidence before any authorised demo |
+
+### AI assistant delivery gate — Option B (approved)
+
+Design the assistant now. Implement it only after the secure core has been independently verified as far as practical: real authentication/MFA, token-derived tenant membership, server-side RBAC/object authorisation, tenant-separated database/document access, redacted audit logging and negative tests across two synthetic tenants. Product and security reviewers must accept the evidence and the owner authorises the next implementation activity. No real Bedrock invocation before explicit approved cloud action. A deferred AI service is not a missing control: do not expose a fake or insecure chat endpoint.
+
+The AI zone is a distinct trust boundary: model proposals and retrieved documents are untrusted data, never authority. Server-side tenant filters and policy checks are mandatory even if prompts or guardrails allow a request. The knowledge base is application-managed PostgreSQL/pgvector with separate roles/schemas, not a global search; no provider-managed KB or second vector platform selected. Bedrock Guardrails assess input and output; retrieved content is separately validated, never treated as instruction. See [AI threat model](docs/AI-THREAT-MODEL.md) for ten OWASP categories, ATLAS scenarios, requirement IDs and evidence gates.
+
 ### Proposed structured and unstructured data model
 
 ```mermaid
+%%{init: {"theme":"base","themeVariables":{"primaryColor":"#e8f0fe","primaryTextColor":"#172033","primaryBorderColor":"#64748b","lineColor":"#64748b","textColor":"#334155","secondaryColor":"#e0f2fe","tertiaryColor":"#f1f5f9","clusterBkg":"#f8fafc","clusterBorder":"#b91c1c","titleColor":"#334155","edgeLabelBackground":"#f8fafc","fontFamily":"Arial","fontSize":"14px","actorBkg":"#e8f0fe","actorBorder":"#64748b","actorTextColor":"#172033","actorLineColor":"#64748b","signalColor":"#475569","signalTextColor":"#172033","labelBoxBkgColor":"#e2e8f0","labelBoxBorderColor":"#64748b","labelTextColor":"#172033","loopTextColor":"#172033","noteBkgColor":"#fef3c7","noteTextColor":"#172033","noteBorderColor":"#b45309"}}}%%
 erDiagram
     ORGANISATION ||--o{ MEMBERSHIP : has
     USER ||--o{ MEMBERSHIP : belongs
@@ -355,6 +411,7 @@ Every tenant-owned entity stores an organisation identifier. Composite constrain
 ### Invoice lifecycle
 
 ```mermaid
+%%{init: {"theme":"base","themeVariables":{"primaryColor":"#e8f0fe","primaryTextColor":"#172033","primaryBorderColor":"#64748b","lineColor":"#64748b","textColor":"#334155","secondaryColor":"#e0f2fe","tertiaryColor":"#f1f5f9","clusterBkg":"#f8fafc","clusterBorder":"#b91c1c","titleColor":"#334155","edgeLabelBackground":"#f8fafc","fontFamily":"Arial","fontSize":"14px","actorBkg":"#e8f0fe","actorBorder":"#64748b","actorTextColor":"#172033","actorLineColor":"#64748b","signalColor":"#475569","signalTextColor":"#172033","labelBoxBkgColor":"#e2e8f0","labelBoxBorderColor":"#64748b","labelTextColor":"#172033","loopTextColor":"#172033","noteBkgColor":"#fef3c7","noteTextColor":"#172033","noteBorderColor":"#b45309"}}}%%
 flowchart TD
     U["Authorised member uploads invoice"] --> V{"Validated and tenant-scoped?"}
     V -- No --> X["Reject or quarantine and audit"]
@@ -388,16 +445,17 @@ All protected endpoints require server-verified identity and tenant/object permi
 | POST /api/v1/invoices/{id}/submit | Submit eligible invoice for review | Authorised member |
 | POST /api/v1/invoices/{id}/decision | Review or approve/reject invoice | Independent approver |
 | GET /api/v1/invoices/{id}/flags | Retrieve fraud flags | Permitted tenant user |
-| POST /api/v1/assistant/query | Ask for scoped read-only explanations | Permitted tenant user |
+| POST /api/v1/assistant/query | Ask for scoped read-only explanations (Option B, deferred) | Permitted tenant user |
+| GET /api/v1/invoices/{id}/processing-status | Retrieve authorised document-processing status | Permitted tenant user |
 
 External API clients must have explicitly scoped credentials and rate limits; staff administration endpoints require separate permissions. No anonymous access to records.
 
 ## Requirements register
 
-All entries below are proposed pending KAN-79/80 scope and acceptance criteria review. Jira is the live register; this is a versioned baseline. The original 23 functional and 24 non-functional requirements and role references are retained. No generic feature is automatically in MVP. Tenant isolation is mandatory. No customer data or production deployment until approved.
+All entries below are proposed pending KAN-79/80 scope and acceptance criteria review. Jira is the live register; this is a versioned baseline. The original 23 functional and 24 non-functional requirements and role references are retained; 3 functional and 10 AI-specific non-functional requirements are appended (26 FR, 34 NFR, 60 total). New local requirement IDs are proposed for acceptance review; existing Jira keys below are related records, not new tickets or claimed assignments. No generic feature is automatically in MVP. Tenant isolation is mandatory. No customer data or production deployment until approved.
 
 <details>
-<summary><strong>Functional requirements (23)</strong></summary>
+<summary><strong>Functional requirements (26)</strong></summary>
 
 | ID | Requirement | Responsible role | Jira record |
 |---|---|---|---|
@@ -424,11 +482,14 @@ All entries below are proposed pending KAN-79/80 scope and acceptance criteria r
 | FR-021 | AI-assisted document retrieval | role-ai-engineer | KAN-52 |
 | FR-022 | Versioned REST API | role-software-engineer | KAN-53 |
 | FR-023 | Account recovery | role-software-engineer | KAN-54 |
+| FR-024 | Authenticated tenant-scoped conversation UI and history after verified secure core | role-ai-engineer | Related KAN-24/25; new Jira record not created |
+| FR-025 | Caller-scoped allowlisted read-only AI tools for invoices, flags and approval status | role-ai-engineer | Related KAN-24/25; new Jira record not created |
+| FR-026 | Tenant-scoped asynchronous processing status and controlled retries | role-software-engineer | Related KAN-22/26; new Jira record not created |
 
 </details>
 
 <details>
-<summary><strong>Non-functional requirements (24)</strong></summary>
+<summary><strong>Non-functional requirements (34)</strong></summary>
 
 | ID | Requirement | Responsible role | Jira record |
 |---|---|---|---|
@@ -456,6 +517,16 @@ All entries below are proposed pending KAN-79/80 scope and acceptance criteria r
 | NFR-022 | Mandatory multi-tenant data isolation | role-solutions-architect | KAN-76 |
 | NFR-023 | Incident detection and response targets | role-secops | KAN-77 |
 | NFR-024 | Security verification against threat scenarios | role-qa | KAN-78 |
+| NFR-025 | Assess direct/indirect prompt injection at input and retrieved context; fail closed on unsafe or unavailable checks | role-ai-security | Related KAN-25/93; new Jira record not created |
+| NFR-026 | Minimise sensitive context and enforce verified tenant/caller scope for chat history | role-ai-security | Related KAN-25/93; new Jira record not created |
+| NFR-027 | Verify AI dependencies, model and embedding provenance and approved versions | role-devsecops | Related KAN-29/94; new Jira record not created |
+| NFR-028 | Validate source provenance, quarantine untrusted uploads and control vector ingestion and updates | role-ai-security | Related KAN-22/93; new Jira record not created |
+| NFR-029 | Guardrail and validate model replies; render safely, no code execution, raw HTML or untrusted tool authority | role-ai-security | Related KAN-25/93; new Jira record not created |
+| NFR-030 | Allow only explicit read-only tools with server-side caller/tenant/object checks; no payment or write tools | role-ai-security | Related KAN-25/93; new Jira record not created |
+| NFR-031 | Keep secrets out of prompts and stored conversation/audit logs; redact content, limit access and retention | role-ai-security | Related KAN-25/30/86; new Jira record not created |
+| NFR-032 | Require server-enforced tenant filtering, trusted tenant metadata and independently validated retrieved results; no global fallback | role-solutions-architect | Related KAN-18/25/93; new Jira record not created |
+| NFR-033 | Evidence-grounded explanations with authorised source references or explicit insufficient evidence; no autonomous financial decisions | role-ai-engineer | Related KAN-94; new Jira record not created |
+| NFR-034 | Bound requests, tokens, concurrency, processing time, usage and cost by caller/tenant; graceful refusal | role-ai-engineer | Related KAN-27/94/99; new Jira record not created |
 
 </details>
 
@@ -548,7 +619,7 @@ Jira is the live backlog and workflow system. The tables below are a documentati
 2. Confirm product roles, RACI, measurable acceptance criteria and technical/Codex boundaries (KAN-81–83, KAN-88, KAN-95).
 3. Refine architecture, DLDs, data flows and threat models (KAN-14/15, KAN-93).
 4. Establish local synthetic test fixtures, secure CI/CD and tenant/auth foundations.
-5. Implement invoice workflows, API and AI assistant incrementally, verifying tenant isolation at each boundary.
+5. Implement the core invoice workflow, API and document processing incrementally, verifying tenant isolation at each boundary. Under Option B, integrate the AI assistant only after MFA, authorisation, tenant isolation, secure retrieval foundations and audit tests are evidenced and the owner approves proceeding.
 6. Release only after documented verification, risk decisions and run-specific human approval. Keep production documented and unprovisioned; demo only on demand.
 
 ## Security, testing and quality gates
@@ -571,6 +642,7 @@ Security is continuous from discovery through operation, not a final-stage add-o
 Showcase publishes only public static content and a redacted recording, uses secure publication/HTTPS and never collects credentials, exposes protected APIs or stores private records. It is not an exemption for a running protected application. The actual local identity provider and encryption/monitoring equivalents must be approved and verified before calling local ready; no new technology selection is implied. Compare cloud plans against the same invariant policies, run positive/negative MFA and object authorisation tests with both synthetic tenants and reject any weakened configuration. Evidence for local tests must be distinguished from the live demo's AWS evidence. No “if demo: skip security”, test tokens on protected endpoints, trust of caller-supplied tenant IDs, disabled logging, public storage, or hard-coded secrets.
 
 ```mermaid
+%%{init: {"theme":"base","themeVariables":{"primaryColor":"#e8f0fe","primaryTextColor":"#172033","primaryBorderColor":"#64748b","lineColor":"#64748b","textColor":"#334155","secondaryColor":"#e0f2fe","tertiaryColor":"#f1f5f9","clusterBkg":"#f8fafc","clusterBorder":"#b91c1c","titleColor":"#334155","edgeLabelBackground":"#f8fafc","fontFamily":"Arial","fontSize":"14px","actorBkg":"#e8f0fe","actorBorder":"#64748b","actorTextColor":"#172033","actorLineColor":"#64748b","signalColor":"#475569","signalTextColor":"#172033","labelBoxBkgColor":"#e2e8f0","labelBoxBorderColor":"#64748b","labelTextColor":"#172033","loopTextColor":"#172033","noteBkgColor":"#fef3c7","noteTextColor":"#172033","noteBorderColor":"#b45309"}}}%%
 flowchart LR
     P["Plan and threat model"] --> C["Code on scoped branch"]
     C --> PR["Pull request and peer review"]
@@ -606,7 +678,7 @@ Test types: unit, integration, API contract, tenant isolation, RBAC, document se
 | 2 — Product definition and architecture | In progress (draft design) | Approved architecture, user roles, constraints and design decisions |
 | 3 — Technical design and infrastructure | Proposed / awaiting prior gates | Approved DLDs, threat model, local environment and infrastructure design |
 | 4 — Development and implementation | Not verified as started | Tenant/auth foundations and incremental MVP features |
-| 5 — Integration and automation | Not verified as started | API, managed AI and verified CI/CD integration |
+| 5 — Integration and automation | Not verified as started | API and verified CI/CD; managed AI only after the secure-core verification gate (Option B) |
 | 6 — Testing, security and QA | Not verified as started | Traceable tests, scan evidence, tenant/AI validation and remediation |
 | 7 — Deployment and operational readiness | Not started / not verified | Approved release, runbooks, monitoring, restore and rollback |
 | 8 — Commercialisation, scaling and continuous improvement | Not started / not verified | Validated market, cost and growth plan; continuous security improvements |
@@ -670,6 +742,9 @@ The original decision register above remains; these numbered records add individ
 |---|---|---|
 | Cross-tenant disclosure (highest) | Mandatory isolation tests and layered authorisation | Solutions Architect |
 | AI hallucinations or injection | Scoped read-only retrieval, evidence-based explanation, adversarial tests | AI Security Engineer |
+| AI boundary or vector leakage | Enforced trusted tenant filters, independent result checks and read-only tool authorisation | AI Security Engineer / Solutions Architect |
+| Poisoned document or AI dependency | Quarantine, source provenance, version pinning and evaluation | AI Security Engineer / DevSecOps |
+| Unbounded AI usage | Tenant quotas, token/concurrency limits, budget checks and graceful refusal | AI Engineer |
 | Fraud flag errors or inappropriate approvals | Human review, verified supplier changes, independent approval | Product Manager / Software Engineer |
 | Sensitive data in logs or repo | Synthetic data, redaction, secret scanning and private storage | GRC / DevSecOps |
 | Scope creep or duplicated work | Reconcile existing Jira baseline before implementation | Product Manager |
